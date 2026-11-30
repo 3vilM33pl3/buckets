@@ -2,7 +2,7 @@
 //! Buckets desktop app: a Tauri shell over the buckets library (reads) and
 //! the buckets CLI (changes).
 
-mod cli;
+pub mod cli;
 pub mod model;
 pub mod preview;
 pub mod repo;
@@ -111,6 +111,13 @@ async fn commit_manifest(
 ) -> Result<Vec<ManifestEntry>, String> {
     state.root()?;
     blocking(move || repo::commit_manifest(bucket_id, commit_id)).await
+}
+
+/// Timings from the web view's built-in benchmark (BUCKETS_OPEN="...,bench=1"),
+/// printed on stdout so they can be collected from a terminal.
+#[tauri::command]
+fn perf_log(line: String) {
+    println!("perf: {}", line);
 }
 
 #[tauri::command]
@@ -462,6 +469,7 @@ pub fn run() {
             bucket_history,
             commit_changes,
             commit_manifest,
+            perf_log,
             activity,
             file_preview,
             file_diff,

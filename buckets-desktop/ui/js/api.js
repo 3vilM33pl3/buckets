@@ -20,6 +20,7 @@ export const api = {
   chooseRepo: () => invoke('choose_repository'),
   openRepo: (path) => invoke('open_repository', { path }),
   settings: (patch) => invoke('update_settings', { patch }),
+  perf: (line) => invoke('perf_log', { line }),
 };
 
 export const working = { kind: 'working' };

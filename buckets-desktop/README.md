@@ -209,5 +209,16 @@ holders, for the flat map.
 `BUCKETS_OPEN="view=map,lens=discipline"` or
 `BUCKETS_OPEN="bucket=brick,compare=Brick set"`.
 
-On Wayland with an NVIDIA GPU, start it with `WEBKIT_DISABLE_DMABUF_RENDERER=1`
-(WebKitGTK otherwise fails with "Error 71 (Protocol error)").
+On Wayland with an NVIDIA GPU, WebKitGTK fails with "Error 71 (Protocol
+error)" unless explicit sync is off; the app sets `__NV_DISABLE_EXPLICIT_SYNC=1`
+for itself in that case. The older workaround, `WEBKIT_DISABLE_DMABUF_RENDERER=1`,
+still works but paints in software, which is slow on a 4K screen (about 20 fps
+when zooming, against 60 with the GPU).
+
+### Measuring
+
+`BUCKETS_OPEN="view=map,level=groups,bench=1"` runs a benchmark inside the real
+web view and prints `perf:` lines on stdout: time to the first map, time to
+draw each level, and frame times for dragging, Ctrl+wheel zoom and scrolling.
+`cargo run --release --example bench -- <repo>` times the backend calls (open,
+board, files, history).

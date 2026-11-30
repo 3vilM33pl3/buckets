@@ -143,7 +143,8 @@ export function flowHTML(model, ctx) {
     const hot = p.list.some((e) => crit.has(e.id));
     const sel = ctx.selected && (p.s === ctx.selected || p.t === ctx.selected);
     const dim = ctx.selected && !sel;
-    return `<path d="M${a.x},${a.y} C${a.x + dx},${a.y} ${b.x - dx},${b.y} ${b.x},${b.y}" class="flow-edge ${st} ${hot ? 'crit' : ''} ${dim ? 'dim' : ''}" stroke="${STATE[st].color}" stroke-width="${2 + p.list.length * 2.2}" marker-end="url(#fmk-${st})"><title>${esc(p.list.map((e) => `${e.description} · ${STATE[stateOf(e)].long}`).join('\n'))}</title></path>`;
+    const d = `M${a.x},${a.y} C${a.x + dx},${a.y} ${b.x - dx},${b.y} ${b.x},${b.y}`;
+    return `${hot && !dim ? `<path d="${d}" class="flow-glow" stroke-width="${10 + p.list.length * 2.2}"/>` : ''}<path d="${d}" class="flow-edge ${st} ${hot ? 'crit' : ''} ${dim ? 'dim' : ''}" stroke="${STATE[st].color}" stroke-width="${2 + p.list.length * 2.2}" marker-end="url(#fmk-${st})"><title>${esc(p.list.map((e) => `${e.description} · ${STATE[stateOf(e)].long}`).join('\n'))}</title></path>`;
   }).join('');
   const markers = Object.entries(STATE).map(([k, s]) => `<marker id="fmk-${k}" viewBox="0 0 10 10" refX="7" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M1,1 L9,5 L1,9 z" fill="${s.color}"/></marker>`).join('');
 

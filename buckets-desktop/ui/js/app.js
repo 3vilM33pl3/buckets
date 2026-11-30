@@ -8,7 +8,7 @@ import {
 import {
   derive, mapHTML, zoomSlider, legend, LEVELS, LEVEL_ALIAS, STATE, stateOf, stepIndex, holderStats,
 } from './map.js';
-import { flowHTML, connectionsHTML, filesHTML, filesNeeds } from './views.js';
+import { flowHTML, connectionsHTML, filesHTML, filesNeeds, pickCenter } from './views.js';
 
 const root = document.getElementById('root');
 
@@ -98,14 +98,19 @@ function pipelineOrder(board) {
   return order;
 }
 
-async function loadBoard() {
-  const board = await api.board();
+/** Load the board. Returns false when nothing changed since the last load. */
+async function loadBoard(preloaded = null) {
+  const board = preloaded || await api.board();
+  const key = JSON.stringify(board);
+  if (key === S.boardKey) return false;
+  S.boardKey = key;
   S.board = board;
   S.model = derive(board);
   S.order = pipelineOrder(board);
   S.colors = S.model.colors;
   if (S.mapSel && !bucketById(S.mapSel)) S.mapSel = null;
   for (const id of [...S.pebbles]) if (!board.pebbles.some((p) => p.id === id && p.status === 'active')) S.pebbles.delete(id);
+  return true;
 }
 
 async function loadBucket(keepSelection = false) {
@@ -119,12 +124,15 @@ async function loadBucket(keepSelection = false) {
 
 async function refresh({ quiet = false } = {}) {
   try {
-    await loadBoard();
+    const changed = await loadBoard();
+    // A quiet refresh that found nothing new leaves the page alone, so a
+    // drag or a zoom in progress is not interrupted.
+    if (quiet && !changed && ['map', 'list', 'pipeline', 'waiting', 'locks'].includes(S.view)) return;
     if (S.view === 'bucket' && S.bucketId) {
       if (!bucketById(S.bucketId)) { S.view = 'map'; S.bucketId = null; } else await loadBucket(true);
     }
     if (S.view === 'activity') S.activity = await api.activity();
-    if (S.view === 'map' && repoPrefs().level === 'files') { await loadMapFiles(true); await loadFilesNeeds(); }
+    if (S.view === 'map' && repoPrefs().level === 'files') { S.mapFiles = {}; await loadFilesNeeds(); }
     render({ keepViewer: true });
   } catch (e) {
     if (!quiet) toast(String(e), 'err');
@@ -893,6 +901,10 @@ async function loadMapFiles(force = false) {
 /** Manifests and thumbnails for the Files view. */
 async function loadFilesNeeds() {
   const ctx = { board: S.board, selected: S.mapSel, mine: myBuckets(), files: S.mapFiles };
+  const centre = pickCenter(S.model, S.board, S.mapSel, myBuckets());
+  if (centre && !S.mapFiles[centre]) {
+    S.mapFiles[centre] = (await api.files(centre).catch(() => ({ files: [] }))).files.filter((x) => x.status !== 'deleted');
+  }
   const { man, th } = filesNeeds(S.model, ctx);
   await Promise.all(man.map(([b, c]) => manifestOf(b, c).catch(() => null)));
   const want = [...th];
@@ -917,10 +929,6 @@ async function setLevel(level, anchor = null) {
   const before = canvas ? centerOfInterest(canvas, anchor) : null;
   p.level = level; savePrefs();
   S.mapScale = null;
-  if (level === 'files' && Object.keys(S.mapFiles).length < S.board.buckets.length) {
-    render();
-    await loadMapFiles();
-  }
   if (level === 'files') await loadFilesNeeds();
   render();
   if (before) restoreInterest(before);
@@ -988,52 +996,102 @@ function wireMap() {
     S.mapScale = Math.max(0.8, Math.min(1, fit));
     S.mapBase = S.mapScale;
   }
-  const apply = () => {
-    const s = S.mapScale || 1;
-    scale.style.width = `${world.offsetWidth * s}px`;
-    scale.style.height = `${world.offsetHeight * s}px`;
-    world.style.transform = `scale(${s})`;
-  };
-  apply();
+  const s = S.mapScale;
+  scale.style.width = `${world.offsetWidth * s}px`;
+  scale.style.height = `${world.offsetHeight * s}px`;
+  world.style.transform = `scale(${s})`;
   canvas.addEventListener('wheel', (e) => {
     if (!e.ctrlKey && !e.metaKey) return; // plain wheel scrolls; Ctrl+wheel and pinch zoom
     e.preventDefault();
-    const s0 = S.mapScale || 1;
-    const s1 = Math.max(0.55, Math.min(1.6, s0 * Math.exp(-e.deltaY * 0.0022)));
-    const r = canvas.getBoundingClientRect();
-    const mx = e.clientX - r.left + canvas.scrollLeft; const my = e.clientY - r.top + canvas.scrollTop;
-    S.mapScale = s1; apply();
-    canvas.scrollLeft = (mx * s1) / s0 - (e.clientX - r.left);
-    canvas.scrollTop = (my * s1) / s0 - (e.clientY - r.top);
-    const i = LEVELS.indexOf(repoPrefs().level);
-    clearTimeout(S.zoomTimer);
-    S.zoomTimer = setTimeout(() => {
-      const rel = S.mapScale / (S.mapBase || 1);
-      if (rel > 1.3 && i < LEVELS.length - 1) stepLevel(1, { x: e.clientX, y: e.clientY });
-      else if (rel < 0.75 && i > 0) stepLevel(-1, { x: e.clientX, y: e.clientY });
-    }, 160);
+    zoomGesture(canvas, scale, world, e);
   }, { passive: false });
-  // Drag the background to pan.
-  let drag = null;
   canvas.addEventListener('mousedown', (e) => {
     if (e.button !== 0 || e.target.closest('button, .map-card, .holder-card, .exp-card, .lane-head')) return;
-    drag = { x: e.clientX, y: e.clientY, l: canvas.scrollLeft, t: canvas.scrollTop, moved: false };
+    PAN.drag = { canvas, x: e.clientX, y: e.clientY, l: canvas.scrollLeft, t: canvas.scrollTop, moved: false };
     canvas.classList.add('panning');
-  });
-  window.addEventListener('mousemove', (e) => {
-    if (!drag) return;
-    if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 3) drag.moved = true;
-    canvas.scrollLeft = drag.l - (e.clientX - drag.x);
-    canvas.scrollTop = drag.t - (e.clientY - drag.y);
-  });
-  window.addEventListener('mouseup', () => {
-    if (drag?.moved) canvas.addEventListener('click', (ev) => ev.stopPropagation(), { capture: true, once: true });
-    drag = null; canvas.classList.remove('panning');
+    S.interacting = true;
   });
   canvas.addEventListener('dblclick', (e) => {
     const card = e.target.closest('[data-act="map-select"][data-id]');
     if (card) openBucket(card.dataset.id, 'overview');
   });
+}
+
+// Panning: one set of window listeners for the life of the app, and at most
+// one scroll update per frame.
+const PAN = { drag: null, nx: 0, ny: 0, frame: 0 };
+window.addEventListener('mousemove', (e) => {
+  const d = PAN.drag;
+  if (!d) return;
+  if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 3) d.moved = true;
+  PAN.nx = d.l - (e.clientX - d.x); PAN.ny = d.t - (e.clientY - d.y);
+  if (!PAN.frame) {
+    PAN.frame = requestAnimationFrame(() => {
+      PAN.frame = 0;
+      if (PAN.drag) { PAN.drag.canvas.scrollLeft = PAN.nx; PAN.drag.canvas.scrollTop = PAN.ny; }
+    });
+  }
+});
+window.addEventListener('mouseup', () => {
+  const d = PAN.drag;
+  if (!d) return;
+  if (d.moved) d.canvas.addEventListener('click', (ev) => ev.stopPropagation(), { capture: true, once: true });
+  d.canvas.classList.remove('panning');
+  PAN.drag = null; S.interacting = false;
+});
+
+// Zooming: while the wheel turns, only a transform changes (no layout, no
+// scroll writes), once per frame. When it stops, the size and scroll position
+// are settled in one go, and the level steps if the zoom went far enough.
+const ZOOM = { active: false, frame: 0, timer: 0 };
+function zoomGesture(canvas, wrap, world, e) {
+  const r = canvas.getBoundingClientRect();
+  if (!ZOOM.active) {
+    ZOOM.active = true; S.interacting = true;
+    ZOOM.s0 = S.mapScale || 1; ZOOM.s = ZOOM.s0;
+    ZOOM.canvas = canvas; ZOOM.wrap = wrap; ZOOM.world = world;
+
+    canvas.classList.add('zooming');
+  }
+  // The point under the pointer, in drawing coordinates, stays put.
+  ZOOM.cx = e.clientX - r.left; ZOOM.cy = e.clientY - r.top;
+  if (ZOOM.px === undefined || !ZOOM.anchored) {
+    ZOOM.px = (ZOOM.cx + canvas.scrollLeft) / ZOOM.s0; ZOOM.py = (ZOOM.cy + canvas.scrollTop) / ZOOM.s0;
+    ZOOM.anchored = true;
+  }
+  ZOOM.s = Math.max(0.55, Math.min(1.6, ZOOM.s * Math.exp(-e.deltaY * 0.0022)));
+  ZOOM.ex = e.clientX; ZOOM.ey = e.clientY;
+  if (!ZOOM.frame) {
+    ZOOM.frame = requestAnimationFrame(() => {
+      ZOOM.frame = 0;
+      // Translate so the anchor lands under the pointer, relative to the
+      // current (unchanged) scroll position.
+      const tx = ZOOM.cx + ZOOM.canvas.scrollLeft - ZOOM.px * ZOOM.s;
+      const ty = ZOOM.cy + ZOOM.canvas.scrollTop - ZOOM.py * ZOOM.s;
+      ZOOM.world.style.transform = `translate(${tx}px, ${ty}px) scale(${ZOOM.s})`;
+    });
+  }
+  clearTimeout(ZOOM.timer);
+  ZOOM.timer = setTimeout(settleZoom, 140);
+}
+
+function settleZoom() {
+  cancelAnimationFrame(ZOOM.frame); ZOOM.frame = 0;
+  const { canvas, wrap, world, s, px, py, cx, cy } = ZOOM;
+  ZOOM.active = false; ZOOM.anchored = false; ZOOM.px = undefined;
+  S.mapScale = s;
+  wrap.style.width = `${world.offsetWidth * s}px`;
+  wrap.style.height = `${world.offsetHeight * s}px`;
+  world.style.transform = `scale(${s})`;
+  world.style.willChange = '';
+  canvas.scrollLeft = px * s - cx;
+  canvas.scrollTop = py * s - cy;
+  canvas.classList.remove('zooming');
+  S.interacting = false;
+  const i = LEVELS.indexOf(repoPrefs().level);
+  const rel = s / (S.mapBase || 1);
+  if (rel > 1.3 && i < LEVELS.length - 1) stepLevel(1, { x: ZOOM.ex, y: ZOOM.ey });
+  else if (rel < 0.75 && i > 0) stepLevel(-1, { x: ZOOM.ex, y: ZOOM.ey });
 }
 
 function expectationMenu(ids, x, y) {
@@ -1618,12 +1676,14 @@ document.addEventListener('keydown', (e) => {
 // and every 20 s while visible.
 window.addEventListener('focus', () => { if (S.status?.repo) refresh({ quiet: true }); });
 setInterval(() => {
-  if (document.visibilityState === 'visible' && S.status?.repo && !document.querySelector('.scrim') && !S.busy) refresh({ quiet: true });
+  if (document.visibilityState === 'visible' && S.status?.repo && !document.querySelector('.scrim') && !S.busy && !S.interacting) refresh({ quiet: true });
 }, 20000);
 
 // ---------------- start ----------------
 
 (async function start() {
+  // Ask for the status and the board at the same time, and draw once.
+  const board = api.board().catch((e) => ({ error: e }));
   try {
     S.status = await api.status();
   } catch (e) {
@@ -1631,11 +1691,11 @@ setInterval(() => {
   }
   applyTheme();
   if (!S.status.repo) { renderWelcome(); return; }
-  render();
-  try { await loadBoard(); } catch (e) { toast(String(e), 'err'); }
+  const b = await board;
+  if (b?.error) toast(String(b.error), 'err'); else await loadBoard(b);
   if (prefs.view && prefs.view !== 'bucket') S.view = prefs.view;
-  render();
-  if (S.status.open) await openFromHint(S.status.open);
+  if (S.status.open) { await openFromHint(S.status.open); return; }
+  if (S.view === 'map' && repoPrefs().level === 'files') await loadFilesNeeds();
 })();
 
 /** BUCKETS_OPEN="view=map,level=files,lens=discipline,select=brick" or
@@ -1653,7 +1713,7 @@ async function openFromHint(hint) {
   S.mapScale = null;
   if (o.bucket && byName(o.bucket)) await openBucket(byName(o.bucket), o.tab || 'overview');
   else {
-    if (p.level === 'files') { await loadMapFiles(); await loadFilesNeeds(); }
+    if (p.level === 'files') await loadFilesNeeds();
     render();
     if (S.mapSel && p.level === 'groups') restoreInterest({ id: S.mapSel });
   }
@@ -1662,6 +1722,10 @@ async function openFromHint(hint) {
     if (e) await compareDelivery(e.id);
   }
   if (o.palette) palette();
+  if (o.bench) {
+    const { runBench } = await import('./bench.js');
+    await runBench({ setLevel: async (l) => { await setLevel(l); }, levels: LEVELS, startedAt: 0 });
+  }
 }
 
 window.addEventListener('beforeunload', () => { prefs.view = S.view; savePrefs(); });
