@@ -18,8 +18,16 @@
 import { esc, ago, splitPath, kindColor } from './util.js';
 import { icon } from './icons.js';
 
-export const LEVELS = ['overview', 'buckets', 'expectations', 'files'];
-export const LEVEL_LABEL = { overview: 'Overview', buckets: 'Buckets', expectations: 'Expectations', files: 'Files' };
+export const LEVELS = ['flow', 'groups', 'connections', 'files'];
+export const LEVEL_LABEL = { flow: 'Flow', groups: 'Groups', connections: 'Connections', files: 'Files' };
+export const LEVEL_HINT = {
+  flow: 'Where work is stuck',
+  groups: 'How buckets overlap',
+  connections: 'One bucket and its people',
+  files: 'What went where',
+};
+/** Older saved levels. */
+export const LEVEL_ALIAS = { overview: 'flow', buckets: 'groups', expectations: 'connections' };
 
 export const STATE = {
   pending: { label: 'Asked', long: 'Pending', color: 'var(--st-pending)', dash: '6 5', icon: 'clock' },
@@ -811,7 +819,7 @@ export function zoomSlider(level) {
   const idx = LEVELS.indexOf(level);
   const stops = [...LEVELS].reverse().map((l) => {
     const i = LEVELS.indexOf(l);
-    return `<button class="stop ${i === idx ? 'on' : ''} ${i < idx ? 'below' : ''}" data-act="map-level" data-level="${l}"><i></i><span>${LEVEL_LABEL[l]}</span></button>`;
+    return `<button class="stop ${i === idx ? 'on' : ''} ${i < idx ? 'below' : ''}" data-act="map-level" data-level="${l}" title="${LEVEL_HINT[l]}"><i></i><span>${LEVEL_LABEL[l]}<em>${LEVEL_HINT[l]}</em></span></button>`;
   }).join('');
   return `<div class="zoom">
     <button class="zbtn" data-act="map-zoom" data-d="1" title="More detail (Ctrl +)">${icon('plus', 'sm')}</button>

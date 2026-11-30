@@ -26,14 +26,17 @@ and gives every bucket one coloured dot per holder. Until any bucket holds
 another, the map is a plain flow from left to right.
 
 **Semantic zoom.** The detail slider (bottom right), Ctrl +/−, Ctrl+scroll and
-pinch step through four levels; zoom changes what is drawn, not only its size:
+pinch step through four levels. Each level answers a different question and
+looks different, going from the whole pipeline down to one bucket's files:
 
-| Level | Shows |
-| --- | --- |
-| Overview | Each top holder is one shape with its progress; arrows merge with counts ("5 open · 1 blocked") |
-| Buckets | Every bucket with uncommitted changes, locks and own goals; arrows labelled |
-| Expectations | Every arrow opens into a card: what, steps, asked by. Buckets unrelated to the selection fade |
-| Files | Buckets open into their files with thumbnails; arrows start at the delivered files |
+| Level | Question | Picture |
+| --- | --- | --- |
+| Flow | Where is work stuck? | Buckets in delivery order, each with a queue of open work (asked, in progress, blocked, delivered and waiting to be checked). Line thickness is the open work between two buckets, the longest open chain glows, and a ranked list shows what holds the most buckets up, with who asked. |
+| Groups | How is the work organised? | The overlapping regions described above, with Group by. |
+| Connections | Who do I depend on, who depends on me, who do I talk to? | One bucket in the middle, what it waits on to the left, who depends on it to the right, and their dependants fading out further along. The people involved, and why. |
+| Files | What went where? | One bucket's files in the middle with thumbnails and locks, lines to the buckets each file was delivered to (at which commit, flagged when the file changed since), and the files that came in from upstream. |
+
+Click a bucket in Connections or Files to centre on it.
 
 **Group by.** A lens per holder kind (Discipline, Place, ...) shows each bucket
 once, under one holder, which makes the semilattice a tree for a moment. The

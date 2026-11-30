@@ -6,8 +6,9 @@ import {
   statusGlyph, toast, modal, confirmBox, menu, fileKind,
 } from './util.js';
 import {
-  derive, mapHTML, zoomSlider, legend, LEVELS, LEVEL_LABEL, STATE, stateOf, stepIndex, holderStats,
+  derive, mapHTML, zoomSlider, legend, LEVELS, LEVEL_ALIAS, STATE, stateOf, stepIndex, holderStats,
 } from './map.js';
+import { flowHTML, connectionsHTML, filesHTML, filesNeeds } from './views.js';
 
 const root = document.getElementById('root');
 
@@ -51,8 +52,11 @@ const savePrefs = () => { try { localStorage.setItem('ui', JSON.stringify(prefs)
 const repoPrefs = () => {
   const key = S.status?.repo?.root || '';
   prefs.repos = prefs.repos || {};
-  prefs.repos[key] = prefs.repos[key] || { level: 'buckets', lens: null, filter: 'all', show: { locks: true, uncommitted: true }, hidden: [], mine: [] };
-  return prefs.repos[key];
+  prefs.repos[key] = prefs.repos[key] || { level: 'groups', lens: null, filter: 'all', show: { locks: true, uncommitted: true }, hidden: [], mine: [] };
+  const r = prefs.repos[key];
+  if (LEVEL_ALIAS[r.level]) r.level = LEVEL_ALIAS[r.level];
+  if (!LEVELS.includes(r.level)) r.level = 'groups';
+  return r;
 };
 const myBuckets = () => new Set((repoPrefs().mine || []).filter((id) => bucketById(id)));
 
@@ -120,7 +124,7 @@ async function refresh({ quiet = false } = {}) {
       if (!bucketById(S.bucketId)) { S.view = 'map'; S.bucketId = null; } else await loadBucket(true);
     }
     if (S.view === 'activity') S.activity = await api.activity();
-    if (S.view === 'map' && repoPrefs().level === 'files') await loadMapFiles(true);
+    if (S.view === 'map' && repoPrefs().level === 'files') { await loadMapFiles(true); await loadFilesNeeds(); }
     render({ keepViewer: true });
   } catch (e) {
     if (!quiet) toast(String(e), 'err');
@@ -280,7 +284,7 @@ function filteredExpectations() {
   return all;
 }
 
-function mapToolbar() {
+function mapToolbar(level = 'groups') {
   const p = repoPrefs();
   const all = S.board.expectations;
   const mine = myBuckets();
@@ -296,10 +300,11 @@ function mapToolbar() {
       <button class="${!p.lens ? 'on' : ''}" data-act="map-lens" data-lens="">All overlaps</button>
       ${kinds.map((k) => `<button class="${p.lens === k ? 'on' : ''}" data-act="map-lens" data-lens="${esc(k)}">${esc(k[0].toUpperCase() + k.slice(1))}</button>`).join('')}</div>` : '';
   const show = (k, ic, label) => `<button class="toggle ${p.show?.[k] ? 'on' : ''}" data-act="map-show" data-k="${k}">${ic ? icon(ic, 'sm') : ''}${label}</button>`;
+  const groups = level === 'groups';
   return `<div class="map-toolbar">${viewSwitch()}
-    <div class="seg">${f('all', 'All')}${f('open', 'Open')}${mine.size ? f('mine', 'Mine') : ''}${f('blocked', 'Blocked')}</div>
-    ${lens}<span class="grow"></span>
-    <span class="faint">Show</span>${show('locks', 'lock', 'Locks')}${show('uncommitted', '', 'Uncommitted')}
+    ${groups ? `<div class="seg">${f('all', 'All')}${f('open', 'Open')}${mine.size ? f('mine', 'Mine') : ''}${f('blocked', 'Blocked')}</div>${lens}` : ''}
+    <span class="grow"></span>
+    ${groups ? `<span class="faint">Show</span>${show('locks', 'lock', 'Locks')}${show('uncommitted', '', 'Uncommitted')}` : ''}
   </div>`;
 }
 
@@ -307,37 +312,42 @@ function mapView() {
   const p = repoPrefs();
   if (p.lens && !S.model.kinds.includes(p.lens)) p.lens = null;
   const flat = S.model.flat;
+  const level = p.level;
   const ctx = {
-    board: S.board, level: p.level || 'buckets', lens: p.lens || null, selected: S.mapSel,
+    board: S.board, level: 'buckets', lens: p.lens || null, selected: S.mapSel,
     expectations: filteredExpectations(), show: p.show || { locks: true, uncommitted: true },
     hiddenHolders: new Set(p.hidden || []), files: S.mapFiles, thumbs: S.thumbs, repoName: S.status.repo.name,
+    manifests: S.manifests, mine: myBuckets(),
   };
-  const sub = flat
-    ? 'Who needs what from whom. Every bucket is top level here, so the map is a plain flow from left to right.'
-    : p.lens
-      ? `Grouped by ${esc(p.lens)}: each bucket shows once, under one ${esc(p.lens)}. Its other buckets stay as "also in" tags.`
-      : 'Who needs what from whom. A bucket can sit in several buckets at once, so they overlap like sets rather than nest like folders.';
-  const sel = S.mapSel && bucketById(S.mapSel);
-  let note = '';
-  if (sel) {
-    const hs = S.model.directHolders(sel.id).map(nameOf);
-    const via = [...S.model.ancestors(sel.id)].filter((h) => !S.model.directHolders(sel.id).includes(h)).map(nameOf);
-    note = `<div class="map-note">${icon('info', 'sm')}<span><b>${esc(sel.name)}</b> ${hs.length ? `is in ${esc(listWords(hs))}${via.length ? ` (and ${esc(listWords(via))} through them)` : ''}` : 'is top level'}${S.model.isHolder(sel.id) ? ` and holds ${S.model.members.get(sel.id).size} buckets` : ''}.</span>
-      <button class="btn sm ghost" data-act="open-bucket" data-id="${sel.id}">Open ${icon('arrowRight', 'sm')}</button></div>`;
-  } else if (ctx.level === 'overview' && !flat) {
-    note = `<div class="map-note">${icon('info', 'sm')}<span>Each holder is one shape. Arrow thickness is the number of expectations. Click a shape or zoom in to open it.</span></div>`;
-  } else if (ctx.level === 'files') {
-    note = `<div class="map-note">${icon('info', 'sm')}<span>Arrows start at the files that were delivered. Locks and uncommitted files show here.</span></div>`;
+  const subs = {
+    flow: 'Where work is stuck: every bucket in delivery order with its queue of open work. The longest open chain glows; the list on the right ranks what holds the most people up.',
+    groups: flat
+      ? 'How the work is organised. Every bucket is top level here, so the map is a plain flow from left to right.'
+      : p.lens
+        ? `Grouped by ${esc(p.lens)}: each bucket shows once, under one ${esc(p.lens)}. Its other buckets stay as "also in" tags.`
+        : 'How the work is organised. A bucket can sit in several buckets at once, so they overlap like sets rather than nest like folders.',
+    connections: 'One bucket up close: what it waits on, who depends on it and, further out, who depends on them. And the people to talk to.',
+    files: 'One bucket\'s files: what came in, what went out to whom and at which commit, what changed since, and who holds the locks.',
+  };
+  let body;
+  if (level === 'flow') body = `<div class="view-host" data-scroll="v-flow">${flowHTML(S.model, ctx)}</div>`;
+  else if (level === 'connections') body = `<div class="view-host" data-scroll="v-conn">${connectionsHTML(S.model, ctx)}</div>`;
+  else if (level === 'files') body = `<div class="view-host" data-scroll="v-files">${filesHTML(S.model, ctx)}</div>`;
+  else {
+    const sel = S.mapSel && bucketById(S.mapSel);
+    let note = '';
+    if (sel) {
+      const hs = S.model.directHolders(sel.id).map(nameOf);
+      const via = [...S.model.ancestors(sel.id)].filter((h) => !S.model.directHolders(sel.id).includes(h)).map(nameOf);
+      note = `<div class="map-note">${icon('info', 'sm')}<span><b>${esc(sel.name)}</b> ${hs.length ? `is in ${esc(listWords(hs))}${via.length ? ` (and ${esc(listWords(via))} through them)` : ''}` : 'is top level'}${S.model.isHolder(sel.id) ? ` and holds ${S.model.members.get(sel.id).size} buckets` : ''}.</span>
+        <button class="btn sm ghost" data-act="map-level" data-level="connections">Connections ${icon('arrowRight', 'sm')}</button></div>`;
+    }
+    body = `<div class="map-canvas" data-scroll="map" id="map-canvas"><div class="map-scale" id="map-scale">${mapHTML(S.model, ctx)}</div></div>${legend()}${note}`;
   }
-  return `<div class="page-head"><div class="grow"><h1>Expectation map</h1><div class="sub">${sub}</div></div>
+  return `<div class="page-head"><div class="grow"><h1>Expectation map</h1><div class="sub">${subs[level]}</div></div>
       <button class="btn primary" data-act="new-expectation">${icon('plus', 'sm')}New expectation</button></div>
-    ${mapToolbar()}
-    <div class="map-wrap">
-      <div class="map-canvas" data-scroll="map" id="map-canvas"><div class="map-scale" id="map-scale">${mapHTML(S.model, ctx)}</div></div>
-      ${legend()}
-      ${zoomSlider(ctx.level)}
-      ${note}
-    </div>`;
+    ${mapToolbar(level)}
+    <div class="map-wrap level-${level}">${body}${zoomSlider(level)}</div>`;
 }
 
 const listWords = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
@@ -880,6 +890,25 @@ async function loadMapFiles(force = false) {
   for (const [id, files] of got) S.mapFiles[id] = files;
 }
 
+/** Manifests and thumbnails for the Files view. */
+async function loadFilesNeeds() {
+  const ctx = { board: S.board, selected: S.mapSel, mine: myBuckets(), files: S.mapFiles };
+  const { man, th } = filesNeeds(S.model, ctx);
+  await Promise.all(man.map(([b, c]) => manifestOf(b, c).catch(() => null)));
+  const want = [...th];
+  for (const [b, c, paths] of man) {
+    if (!paths) continue;
+    const mf = S.manifests.get(`${b}|${c}`) || [];
+    for (const p of paths) { const h = mf.find((x) => x.path === p)?.hash; if (h && fileKind(p) === 'image') want.push([b, p, h, 'object']); }
+  }
+  await Promise.all(want.filter(([b, p, h]) => !S.thumbs.has(`${b}|${p}|${h}`)).map(async ([b, p, h, kind]) => {
+    try {
+      const pv = await api.preview(b, p, kind === 'object' ? object(h) : working);
+      if (pv.dataUrl) S.thumbs.set(`${b}|${p}|${h}`, pv.dataUrl);
+    } catch { /* placeholder stays */ }
+  }));
+}
+
 async function setLevel(level, anchor = null) {
   const p = repoPrefs();
   if (!LEVELS.includes(level) || p.level === level) return;
@@ -892,12 +921,13 @@ async function setLevel(level, anchor = null) {
     render();
     await loadMapFiles();
   }
+  if (level === 'files') await loadFilesNeeds();
   render();
   if (before) restoreInterest(before);
 }
 
 function stepLevel(d, anchor = null) {
-  const i = LEVELS.indexOf(repoPrefs().level || 'buckets');
+  const i = LEVELS.indexOf(repoPrefs().level);
   const next = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, i + d))];
   setLevel(next, anchor);
 }
@@ -931,6 +961,22 @@ function restoreInterest({ id, px, py }) {
 /** Scroll and pinch: zoom the drawing smoothly, and step to the next level of
  *  detail when it gets big (or small) enough. */
 function wireMap() {
+  const wrap = document.querySelector('.map-wrap');
+  if (wrap && !wrap.dataset.wired && !document.getElementById('map-canvas')) {
+    // Views without a zoomable drawing: Ctrl+scroll and pinch still step levels.
+    wrap.dataset.wired = '1';
+    let acc = 0;
+    wrap.addEventListener('wheel', (e) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      acc += e.deltaY;
+      clearTimeout(S.zoomTimer);
+      S.zoomTimer = setTimeout(() => {
+        if (Math.abs(acc) > 40) stepLevel(acc < 0 ? 1 : -1);
+        acc = 0;
+      }, 160);
+    }, { passive: false });
+  }
   const canvas = document.getElementById('map-canvas');
   const scale = document.getElementById('map-scale');
   if (!canvas || !scale || canvas.dataset.wired) return;
@@ -959,7 +1005,7 @@ function wireMap() {
     S.mapScale = s1; apply();
     canvas.scrollLeft = (mx * s1) / s0 - (e.clientX - r.left);
     canvas.scrollTop = (my * s1) / s0 - (e.clientY - r.top);
-    const i = LEVELS.indexOf(repoPrefs().level || 'buckets');
+    const i = LEVELS.indexOf(repoPrefs().level);
     clearTimeout(S.zoomTimer);
     S.zoomTimer = setTimeout(() => {
       const rel = S.mapScale / (S.mapBase || 1);
@@ -1125,26 +1171,6 @@ async function hydrateThumbs() {
         document.querySelectorAll(`[data-thumb="${CSS.escape(key)}"]`).forEach((t) => { t.innerHTML = `<img src="${p.dataUrl}" alt="">`; });
       }
     } catch { /* keep the placeholder */ } finally { S.thumbLoading.delete(key); }
-  }
-  // Files on the map (Files level): working copies.
-  if (S.view === 'map' && repoPrefs().level === 'files') {
-    const want = [];
-    for (const [bid, list] of Object.entries(S.mapFiles)) {
-      for (const f of list.slice(0, 9)) {
-        if (fileKind(f.path) !== 'image') continue;
-        const key = `${bid}|${f.path}|${f.hash || f.committedHash}`;
-        if (!S.thumbs.has(key)) want.push([key, bid, f]);
-      }
-    }
-    if (!want.length) return;
-    let changed = false;
-    await Promise.all(want.map(async ([key, bid, f]) => {
-      try {
-        const p = await api.preview(bid, f.path, f.status === 'deleted' ? object(f.committedHash) : working);
-        if (p.dataUrl) { S.thumbs.set(key, p.dataUrl); changed = true; }
-      } catch { /* ignore */ }
-    }));
-    if (changed && S.view === 'map') render({ keepViewer: true });
   }
 }
 
@@ -1446,6 +1472,7 @@ root.addEventListener('click', async (e) => {
     case 'new-expectation': e.stopPropagation(); newExpectation(id, el.dataset.from || null); break;
     case 'map-select':
       if (e.target.closest('[data-act="map-file"]')) return;
+      if (S.view === 'map' && ['connections', 'files'].includes(repoPrefs().level)) { S.mapSel = id; render(); break; }
       S.mapSel = S.mapSel === id ? null : id; render(); break;
     case 'map-exp': e.stopPropagation(); expectationMenu(el.dataset.ids.split(','), e.clientX, e.clientY); break;
     case 'map-file': e.stopPropagation(); await openBucket(id, 'files'); S.selected = el.dataset.path; render(); break;
@@ -1541,6 +1568,13 @@ async function stash(pop) {
   }
 }
 
+root.addEventListener('change', async (e) => {
+  if (e.target.dataset.act !== 'map-center') return;
+  S.mapSel = e.target.value;
+  if (repoPrefs().level === 'files') { render(); await loadFilesNeeds(); }
+  render();
+});
+
 root.addEventListener('input', (e) => {
   const el = e.target;
   if (el.dataset.act === 'filter') {
@@ -1610,7 +1644,7 @@ async function openFromHint(hint) {
   const o = Object.fromEntries(hint.split(',').map((kv) => kv.split('=').map((x) => x.trim())));
   const byName = (n) => S.board.buckets.find((b) => b.name === n)?.id;
   const p = repoPrefs();
-  if (o.level) p.level = o.level;
+  if (o.level) p.level = LEVEL_ALIAS[o.level] || o.level;
   if ('lens' in o) p.lens = o.lens || null;
   if (o.filter) p.filter = o.filter;
   if (o.mine) p.mine = o.mine.split('+').map(byName).filter(Boolean);
@@ -1619,9 +1653,9 @@ async function openFromHint(hint) {
   S.mapScale = null;
   if (o.bucket && byName(o.bucket)) await openBucket(byName(o.bucket), o.tab || 'overview');
   else {
-    if (p.level === 'files') await loadMapFiles();
+    if (p.level === 'files') { await loadMapFiles(); await loadFilesNeeds(); }
     render();
-    if (S.mapSel) restoreInterest({ id: S.mapSel });
+    if (S.mapSel && p.level === 'groups') restoreInterest({ id: S.mapSel });
   }
   if (o.compare) {
     const e = S.board.expectations.find((x) => x.description.startsWith(o.compare));
