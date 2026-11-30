@@ -1,6 +1,8 @@
 use crate::args::FinalizeCommand;
 use crate::commands::BucketCommand;
 use crate::data::bucket::{Bucket, BucketTrait};
+use crate::data::delivery;
+use crate::data::holder;
 use crate::data::pebble::Pebble;
 use crate::errors::BucketError;
 use crate::postgres_db::get_database;
@@ -28,17 +30,7 @@ impl BucketCommand for Finalize {
 
             // 1. Resolve Bucket
             let bucket_id = if let Some(name) = bucket_name {
-                let rows = db
-                    .query("SELECT id FROM buckets WHERE name = $1", &[name])
-                    .await?;
-                if let Some(row) = rows.first() {
-                    row.get(0)
-                } else {
-                    return Err(BucketError::NotFound(format!(
-                        "Bucket '{}' not found",
-                        name
-                    )));
-                }
+                holder::resolve_bucket(&db, name).await?.id
             } else {
                 let current_dir = CURRENT_DIR.with(|dir| dir.clone());
                 let bucket = Bucket::from_meta_data(&current_dir)?;
@@ -116,20 +108,12 @@ impl BucketCommand for Finalize {
                     println!("Resolved: {}", pebble.description);
                 }
 
-                // Also update the linked Expectation if it was intrinsic?
-                // Logic: If pebble marks completion of an expectation, we should update expectation status.
-                // For Extrinsic: A pebble resolved in B -> Should update Expectation in A?
-                // That requires more complex logic ("Notification" back to A).
-                // For MVP, just resolving the pebble is good.
-
-                // If the pebble was created via expectation and it is intrinsic (origin = current),
-                // we might want to mark expectation as MET.
-                if pebble.origin_bucket_id == pebble.current_bucket_id {
-                    db.execute(
-                        "UPDATE expectations SET status = 'met' WHERE id = $1",
-                        &[&pebble.created_via_expectation_id],
-                    )
-                    .await?;
+                // Resolving a request delivers its expectation, pinned to this
+                // bucket's latest commit. An own goal is met straight away;
+                // a request from another bucket waits for that bucket to accept.
+                let e = delivery::find(&db, &pebble.created_via_expectation_id.to_string()).await?;
+                if matches!(e.status.as_str(), "pending" | "working" | "blocked") {
+                    delivery::deliver(&db, &e, &[]).await?;
                 }
             }
 

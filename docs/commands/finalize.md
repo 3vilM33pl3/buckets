@@ -1,7 +1,7 @@
 # Finalize command
 
-Resolve active pebbles in a bucket. When a pebble created by an expectation in
-the same bucket is resolved, that expectation is marked `met`.
+Resolve active pebbles in a bucket, which delivers the expectations behind
+them (see the Expectations section below).
 
 ## Usage
 ```bash
@@ -23,3 +23,9 @@ With `--json`, one document is printed once all pebbles are resolved:
 {"resolved": [{"id": "…", "description": "…"}]}
 ```
 `resolved` is empty when there was nothing to resolve.
+
+## Expectations
+Resolving a request delivers the expectation behind it, pinned to the
+bucket's latest commit (see [expectation](expectation.md)). A request from
+another bucket becomes `delivered` and is met when that bucket accepts it; an
+own goal becomes `met` straight away.

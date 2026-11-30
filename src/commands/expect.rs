@@ -2,6 +2,7 @@ use crate::args::ExpectCommand;
 use crate::commands::BucketCommand;
 use crate::data::bucket::{Bucket, BucketTrait};
 use crate::data::expectation::Expectation;
+use crate::data::holder;
 use crate::data::pebble::Pebble;
 use crate::errors::BucketError;
 use crate::postgres_db::get_database;
@@ -10,7 +11,6 @@ use crate::utils::runtime::RuntimeManager;
 use crate::CURRENT_DIR;
 use dialoguer::console::style;
 use log::{info, warn};
-use uuid::Uuid;
 
 pub struct Expect {
     args: ExpectCommand,
@@ -33,17 +33,7 @@ impl BucketCommand for Expect {
 
             // 1. Resolve Consumer Bucket (where the expectation is held)
             let consumer_bucket_id = if let Some(name) = in_bucket_name {
-                let rows = db
-                    .query("SELECT id FROM buckets WHERE name = $1", &[name])
-                    .await?;
-                if let Some(row) = rows.first() {
-                    row.get(0)
-                } else {
-                    return Err(BucketError::NotFound(format!(
-                        "Bucket '{}' not found",
-                        name
-                    )));
-                }
+                holder::resolve_bucket(&db, name).await?.id
             } else {
                 // Determine from current directory
                 let current_dir = CURRENT_DIR.with(|dir| dir.clone());
@@ -52,20 +42,16 @@ impl BucketCommand for Expect {
             };
 
             // 2. Resolve Producer Bucket (where the expectation is directed)
-            let producer_bucket_id = if let Some(name) = from_bucket_name {
-                let rows = db
-                    .query("SELECT id FROM buckets WHERE name = $1", &[name])
-                    .await?;
-                if let Some(row) = rows.first() {
-                    Some(row.get::<usize, Uuid>(0))
-                } else {
-                    return Err(BucketError::NotFound(format!(
-                        "Source bucket '{}' not found",
-                        name
-                    )));
-                }
-            } else {
-                None
+            let producer_bucket_id = match from_bucket_name {
+                Some(name) => Some(
+                    holder::resolve_bucket(&db, name)
+                        .await
+                        .map_err(|_| {
+                            BucketError::NotFound(format!("Source bucket '{}' not found", name))
+                        })?
+                        .id,
+                ),
+                None => None,
             };
 
             // 2.5. Generate Embedding & Check for Duplicates
@@ -126,6 +112,11 @@ impl BucketCommand for Expect {
             .await?;
 
             info!("Expectation created: {}", expectation.id);
+            db.execute(
+                "UPDATE expectations SET created_by = $2 WHERE id = $1",
+                &[&expectation.id, &crate::data::lock::current_owner()],
+            )
+            .await?;
 
             // 4. Create Pebble Logic
             if let Some(producer_id) = producer_bucket_id {

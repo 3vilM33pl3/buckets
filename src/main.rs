@@ -102,6 +102,10 @@ fn dispatch() -> Result<(), BucketError> {
         Command::Expect(command) => commands::expect::Expect::new(command).execute()?,
         Command::Check(command) => commands::check::Check::new(command).execute()?,
         Command::Finalize(command) => commands::finalize::Finalize::new(command).execute()?,
+        Command::Expectation(command) => {
+            commands::expectation::ExpectationCmd::new(command).execute()?
+        }
+        Command::Holder(command) => commands::holder::Holder::new(command).execute()?,
         Command::Schema(command) => commands::schema::Schema::new(command).execute()?,
         // Global commands
         Command::Setup(command) => commands::setup::Setup::new(command).execute()?,

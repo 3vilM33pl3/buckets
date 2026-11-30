@@ -28,6 +28,10 @@ pub enum Command {
     Expect(ExpectCommand),
     Check(CheckCommand),
     Finalize(FinalizeCommand),
+    #[command(alias = "exp")]
+    Expectation(ExpectationCommand),
+    // Buckets that hold buckets
+    Holder(HolderCommand),
     Schema(SchemaCommand),
     // Global commands
     Setup(SetupCommand),
@@ -58,6 +62,8 @@ impl Command {
             Command::Expect(cmd) => &cmd.shared,
             Command::Check(cmd) => &cmd.shared,
             Command::Finalize(cmd) => &cmd.shared,
+            Command::Expectation(cmd) => &cmd.shared,
+            Command::Holder(cmd) => &cmd.shared,
             Command::Schema(cmd) => &cmd.shared,
             Command::Setup(cmd) => &cmd.shared,
             Command::Config(cmd) => &cmd.shared,
@@ -119,6 +125,19 @@ pub struct CreateCommand {
 
     #[clap(required = true)]
     pub bucket_name: String,
+
+    #[clap(
+        long = "in",
+        value_name = "HOLDER",
+        help = "Put the new bucket in this bucket (repeatable: a bucket can sit in several)"
+    )]
+    pub holders: Vec<String>,
+
+    #[clap(
+        long,
+        help = "What kind of grouping this bucket is, e.g. discipline or place"
+    )]
+    pub kind: Option<String>,
 }
 
 #[derive(Args, Clone)]
@@ -323,6 +342,99 @@ pub struct FinalizeCommand {
         help = "Resolve a specific pebble without prompting (repeatable)"
     )]
     pub pebbles: Vec<String>,
+}
+
+#[derive(Args, Clone)]
+#[command(about = "Move an expectation along: asked, in progress, delivered, met (or blocked)")]
+pub struct ExpectationCommand {
+    #[clap(flatten)]
+    pub shared: SharedArguments,
+
+    #[command(subcommand)]
+    pub action: ExpectationAction,
+}
+
+#[derive(Subcommand, Clone, Debug)]
+pub enum ExpectationAction {
+    /// List expectations held by or expected from a bucket (all in this repository by default)
+    List {
+        #[clap(long, help = "Only this bucket")]
+        bucket: Option<String>,
+    },
+    /// Mark an expectation as in progress
+    Start {
+        #[clap(help = "Expectation id, id prefix or exact description")]
+        expectation: String,
+    },
+    /// Hand the work over, pinned to the delivering bucket's latest commit
+    Deliver {
+        #[clap(help = "Expectation id, id prefix or exact description")]
+        expectation: String,
+        #[clap(
+            long = "file",
+            value_name = "PATH",
+            help = "A committed file that satisfies it, relative to the delivering bucket (repeatable)"
+        )]
+        files: Vec<String>,
+    },
+    /// Accept a delivery: the expectation is met
+    Accept {
+        #[clap(help = "Expectation id, id prefix or exact description")]
+        expectation: String,
+    },
+    /// Send a delivery back, or withdraw it: back to in progress
+    Reopen {
+        #[clap(help = "Expectation id, id prefix or exact description")]
+        expectation: String,
+        #[clap(long, help = "Why it goes back")]
+        note: Option<String>,
+    },
+    /// Mark an expectation as blocked
+    Block {
+        #[clap(help = "Expectation id, id prefix or exact description")]
+        expectation: String,
+        #[clap(long, help = "What is in the way")]
+        reason: String,
+    },
+}
+
+#[derive(Args, Clone)]
+#[command(
+    about = "Put buckets in other buckets. A bucket can sit in several buckets at once (a semilattice, not a tree)"
+)]
+pub struct HolderCommand {
+    #[clap(flatten)]
+    pub shared: SharedArguments,
+
+    #[command(subcommand)]
+    pub action: HolderAction,
+}
+
+#[derive(Subcommand, Clone, Debug)]
+pub enum HolderAction {
+    /// Put buckets in a holding bucket
+    Add {
+        #[clap(help = "The holding bucket")]
+        holder: String,
+        #[clap(required = true, help = "Buckets to put in it")]
+        members: Vec<String>,
+    },
+    /// Take buckets out of a holding bucket
+    Remove {
+        #[clap(help = "The holding bucket")]
+        holder: String,
+        #[clap(required = true, help = "Buckets to take out")]
+        members: Vec<String>,
+    },
+    /// Say what kind of grouping a bucket is (discipline, place, ...; "none" clears it)
+    Kind {
+        #[clap(help = "The bucket")]
+        holder: String,
+        #[clap(help = "The kind, e.g. discipline or place")]
+        kind: String,
+    },
+    /// List the buckets in this repository with what they hold and what holds them
+    List,
 }
 
 #[derive(Args, Clone)]

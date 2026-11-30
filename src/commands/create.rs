@@ -1,6 +1,7 @@
 use crate::args::CreateCommand;
 use crate::commands::BucketCommand;
 use crate::data::bucket::{Bucket, BucketTrait};
+use crate::data::holder;
 use crate::errors::BucketError;
 use crate::postgres_db::get_database;
 use crate::utils::checks;
@@ -73,6 +74,24 @@ impl BucketCommand for Create {
 
         let bucket = Bucket::default(bucket_id, bucket_name, &relative_path);
         bucket.write_bucket_info()?;
+
+        if !self.args.holders.is_empty() || self.args.kind.is_some() {
+            RuntimeManager::block_on(async {
+                let db = get_database().await?;
+                let me = holder::BucketRef {
+                    id: bucket_id,
+                    name: bucket_name.clone(),
+                };
+                if let Some(kind) = &self.args.kind {
+                    holder::set_kind(&db, &me, Some(kind)).await?;
+                }
+                for name in &self.args.holders {
+                    let h = holder::resolve_bucket(&db, name).await?;
+                    holder::add_members(&db, &h, std::slice::from_ref(&me)).await?;
+                }
+                Ok::<(), BucketError>(())
+            })?;
+        }
 
         Ok(())
     }
