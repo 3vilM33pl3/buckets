@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use crate::model::{
     ActivityItem, Board, BucketCard, BucketFiles, ChangeCounts, CommitChange, CommitInfo,
-    ExpectationInfo, FileEntry, LockInfo, PebbleInfo,
+    ExpectationInfo, FileEntry, LockInfo, ManifestEntry, Membership, PebbleInfo,
 };
 
 pub fn block_on<F, T>(future: F) -> Result<T, String>
@@ -38,11 +38,12 @@ pub struct RepoBucket {
     pub name: String,
     pub rel: String,
     pub abs: PathBuf,
+    pub kind: Option<String>,
 }
 
 pub async fn repo_buckets(db: &DatabaseManager, root: &Path) -> Result<Vec<RepoBucket>, BucketError> {
     let rows = db
-        .query("SELECT id, name, path FROM buckets ORDER BY created_at, name", &[])
+        .query("SELECT id, name, path, kind FROM buckets ORDER BY created_at, name", &[])
         .await?;
     let mut out = Vec::new();
     for row in rows {
@@ -55,6 +56,7 @@ pub async fn repo_buckets(db: &DatabaseManager, root: &Path) -> Result<Vec<RepoB
                 name: row.get(1),
                 rel,
                 abs,
+                kind: row.get(3),
             }),
             _ => {}
         }
@@ -358,36 +360,50 @@ pub fn board(root: &Path) -> Result<Board, String> {
 
         let expectations: Vec<ExpectationInfo> = db
             .query(
-                "SELECT id, description, status, created_at, bucket_id, target_bucket_id
+                "SELECT id, description, status, created_at, bucket_id, target_bucket_id,
+                        created_by, updated_at, delivered_commit_id, delivered_files, delivered_by,
+                        delivered_at, accepted_by, note
                  FROM expectations WHERE bucket_id = ANY($1) ORDER BY created_at",
                 &[&ids],
             )
             .await?
             .iter()
             .map(|r| {
-                let id: Uuid = r.get(0);
                 let status: String = r.get(2);
-                let made: Vec<&PebbleInfo> = pebbles
-                    .iter()
-                    .filter(|p| p.expectation_id == Some(id))
-                    .collect();
-                let delivered = status == "met"
-                    || (!made.is_empty() && made.iter().all(|p| p.status == "resolved"));
+                let opt_ts = |i: usize| r.get::<_, Option<NaiveDateTime>>(i).map(ts);
                 ExpectationInfo {
-                    id,
+                    id: r.get(0),
                     description: r.get(1),
+                    delivered: status == "delivered" || status == "met",
                     status,
-                    delivered,
                     created_at: ts(r.get(3)),
                     bucket_id: r.get(4),
                     from_bucket_id: r.get(5),
+                    created_by: r.get(6),
+                    updated_at: opt_ts(7),
+                    delivered_commit_id: r.get(8),
+                    delivered_files: r.get::<_, Option<Vec<String>>>(9).unwrap_or_default(),
+                    delivered_by: r.get(10),
+                    delivered_at: opt_ts(11),
+                    accepted_by: r.get(12),
+                    note: r.get(13),
                 }
             })
             .collect();
-        Ok((buckets, (per_bucket, pebbles, expectations)))
+        let memberships: Vec<Membership> = db
+            .query(
+                "SELECT holder_id, member_id FROM bucket_members
+                 WHERE holder_id = ANY($1) AND member_id = ANY($1) ORDER BY created_at",
+                &[&ids],
+            )
+            .await?
+            .iter()
+            .map(|r| Membership { holder_id: r.get(0), member_id: r.get(1) })
+            .collect();
+        Ok((buckets, (per_bucket, pebbles, expectations, memberships)))
     })?;
 
-    let (per_bucket, pebbles, expectations) = snapshot;
+    let (per_bucket, pebbles, expectations, memberships) = snapshot;
     let mut cards = Vec::new();
     let mut all_locks = Vec::new();
     for (bucket, (commit_count, last_commit, manifest, locks)) in buckets.iter().zip(per_bucket) {
@@ -405,11 +421,13 @@ pub fn board(root: &Path) -> Result<Board, String> {
             changes: counts(&files),
             last_commit,
             scan_error,
+            kind: bucket.kind.clone(),
         });
     }
     all_locks.sort_by(|a, b| b.created_at.cmp(&a.created_at));
     Ok(Board {
         buckets: cards,
+        memberships,
         expectations,
         pebbles,
         locks: all_locks,
@@ -451,5 +469,27 @@ pub fn activity(root: &Path, limit: i64) -> Result<Vec<ActivityItem>, String> {
                 }
             })
             .collect())
+    })
+}
+
+/// Every file in a commit (the latest when `commit_id` is None).
+pub fn commit_manifest(bucket_id: Uuid, commit_id: Option<Uuid>) -> Result<Vec<ManifestEntry>, String> {
+    block_on(async {
+        let db = get_database().await?;
+        let resolved = load_commit_with_store(&*db, bucket_id, commit_id).await?;
+        let mut out: Vec<ManifestEntry> = resolved
+            .map(|r| {
+                r.data
+                    .files
+                    .into_iter()
+                    .map(|f| ManifestEntry {
+                        path: f.name.replace('\\', "/"),
+                        hash: f.hash.to_hex().to_string(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        out.sort_by(|a, b| a.path.cmp(&b.path));
+        Ok(out)
     })
 }

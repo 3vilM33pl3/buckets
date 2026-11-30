@@ -3,10 +3,10 @@
 //! the buckets CLI (changes).
 
 mod cli;
-mod model;
-mod preview;
-mod repo;
-mod session;
+pub mod model;
+pub mod preview;
+pub mod repo;
+pub mod session;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -17,7 +17,7 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use uuid::Uuid;
 
-use model::{ActivityItem, AppStatus, Board, BucketFiles, CommitChange, CommitInfo, FileDiff, Preview, Source};
+use model::{ActivityItem, AppStatus, Board, BucketFiles, CommitChange, CommitInfo, FileDiff, ManifestEntry, Preview, Source};
 use session::{repo_root_for, Session, Settings};
 
 struct AppState {
@@ -71,6 +71,7 @@ async fn app_status(state: State<'_, AppState>) -> Result<AppStatus, String> {
             .collect(),
         cli,
         settings,
+        open: std::env::var("BUCKETS_OPEN").ok().filter(|v| !v.trim().is_empty()),
     })
 }
 
@@ -100,6 +101,16 @@ async fn commit_changes(
 ) -> Result<Vec<CommitChange>, String> {
     state.root()?;
     blocking(move || repo::commit_changes(bucket_id, commit_id)).await
+}
+
+#[tauri::command]
+async fn commit_manifest(
+    state: State<'_, AppState>,
+    bucket_id: Uuid,
+    commit_id: Option<Uuid>,
+) -> Result<Vec<ManifestEntry>, String> {
+    state.root()?;
+    blocking(move || repo::commit_manifest(bucket_id, commit_id)).await
 }
 
 #[tauri::command]
@@ -153,6 +164,20 @@ enum Action {
     Push,
     Pull { bucket_id: Uuid, force: bool },
     RemoteSet { path: String },
+    /// Put buckets in a holding bucket (`holder add`), or take them out.
+    Hold { holder_id: Uuid, member_ids: Vec<Uuid>, remove: bool },
+    /// Set what kind of grouping a bucket is ("" clears it).
+    Kind { bucket_id: Uuid, kind: String },
+    /// Make a new bucket, optionally inside other buckets.
+    Create { name: String, holder_ids: Vec<Uuid>, kind: Option<String> },
+    /// Move an expectation along: start, deliver, accept, reopen or block.
+    Step {
+        expectation_id: Uuid,
+        step: String,
+        #[serde(default)]
+        files: Vec<String>,
+        note: Option<String>,
+    },
 }
 
 fn action_args(root: &Path, action: Action) -> Result<(PathBuf, Vec<String>), String> {
@@ -231,6 +256,59 @@ fn action_args(root: &Path, action: Action) -> Result<(PathBuf, Vec<String>), St
             (bucket(bucket_id)?.abs, args)
         }
         Action::RemoteSet { path } => (root.to_path_buf(), vec![s("remote"), s("set"), path]),
+        Action::Hold { holder_id, member_ids, remove } => {
+            if member_ids.is_empty() {
+                return Err("Pick at least one bucket".into());
+            }
+            let mut args = vec![s("holder"), s(if remove { "remove" } else { "add" }), holder_id.to_string()];
+            args.extend(member_ids.iter().map(Uuid::to_string));
+            (root.to_path_buf(), args)
+        }
+        Action::Kind { bucket_id, kind } => {
+            let kind = if kind.trim().is_empty() { s("none") } else { kind };
+            (root.to_path_buf(), vec![s("holder"), s("kind"), bucket_id.to_string(), kind])
+        }
+        Action::Create { name, holder_ids, kind } => {
+            let name = name.trim().to_string();
+            if name.is_empty() {
+                return Err("Give the bucket a name".into());
+            }
+            let mut args = vec![s("create"), name];
+            for id in holder_ids {
+                args.push(s("--in"));
+                args.push(id.to_string());
+            }
+            if let Some(kind) = kind.filter(|k| !k.trim().is_empty()) {
+                args.push(s("--kind"));
+                args.push(kind);
+            }
+            (root.to_path_buf(), args)
+        }
+        Action::Step { expectation_id, step, files, note } => {
+            let mut args = vec![s("expectation"), step.clone(), expectation_id.to_string()];
+            match step.as_str() {
+                "start" | "accept" => {}
+                "deliver" => {
+                    for f in files {
+                        args.push(s("--file"));
+                        args.push(f);
+                    }
+                }
+                "reopen" => {
+                    if let Some(n) = note.filter(|n| !n.trim().is_empty()) {
+                        args.push(s("--note"));
+                        args.push(n);
+                    }
+                }
+                "block" => {
+                    let reason = note.filter(|n| !n.trim().is_empty()).ok_or("Say what is in the way")?;
+                    args.push(s("--reason"));
+                    args.push(reason);
+                }
+                other => return Err(format!("Unknown step '{}'", other)),
+            }
+            (root.to_path_buf(), args)
+        }
     })
 }
 
@@ -383,6 +461,7 @@ pub fn run() {
             bucket_files,
             bucket_history,
             commit_changes,
+            commit_manifest,
             activity,
             file_preview,
             file_diff,
@@ -412,5 +491,18 @@ mod tests {
         assert!(matches!(a, Action::Unlock { force: true, .. }));
         let p: Action = serde_json::from_str(r#"{"type":"push"}"#).expect("parse");
         assert!(matches!(p, Action::Push));
+        let step: Action = serde_json::from_str(
+            r#"{"type":"step","expectationId":"00000000-0000-0000-0000-000000000002","step":"deliver","files":["T_Brick.png"],"note":null}"#,
+        )
+        .expect("parse");
+        let (_, args) = action_args(std::path::Path::new("/tmp"), step).expect("args");
+        assert_eq!(args[..2], ["expectation".to_string(), "deliver".to_string()]);
+        assert_eq!(args[3..], ["--file".to_string(), "T_Brick.png".to_string()]);
+        let hold: Action = serde_json::from_str(
+            r#"{"type":"hold","holderId":"00000000-0000-0000-0000-000000000003","memberIds":["00000000-0000-0000-0000-000000000004"],"remove":false}"#,
+        )
+        .expect("parse");
+        let (_, args) = action_args(std::path::Path::new("/tmp"), hold).expect("args");
+        assert_eq!(args[..2], ["holder".to_string(), "add".to_string()]);
     }
 }

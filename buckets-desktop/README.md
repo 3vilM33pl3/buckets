@@ -1,19 +1,69 @@
 # Buckets desktop
 
-A desktop app for buckets, made for artists as much as for programmers. It shows
-the production pipeline as a board, compares textures visually, and makes file
-locks visible and easy to take.
+A desktop app for buckets, made for artists as much as for programmers. It
+shows who needs what from whom as a map, compares textures visually, and makes
+file locks visible and easy to take.
 
-![Pipeline board](docs/pipeline.png)
+![Expectation map](docs/map.png)
 
 ## What it does
+
+**Expectation map.** Buckets are cards and expectations are arrows from the
+bucket that delivers to the bucket that needs it, coloured by state: Pending
+(asked), In progress, Delivered (waiting for the receiver to accept), Met and
+Blocked. Click an arrow's label to move it along; double-click a bucket to open
+it.
+
+**Buckets in buckets.** A bucket can hold buckets, and one bucket can sit in
+several holders at once (`buckets holder add`). That makes a semilattice, not a
+tree (Alexander, "A City is Not a Tree"), so the map does not fall back on a
+folder tree: holders are drawn as overlapping regions. Holders of one kind
+(say, disciplines) become columns, of another kind (places) rows, and a bucket
+sits where its holders cross: brick is where texturing, Island Market and Lock
+12 overlap. Holders inside holders (Act 1 holds Island Market and Lock 12) get
+an outer region. The sidebar lists the holders with an eye to hide a region,
+and gives every bucket one coloured dot per holder. Until any bucket holds
+another, the map is a plain flow from left to right.
+
+**Semantic zoom.** The detail slider (bottom right), Ctrl +/−, Ctrl+scroll and
+pinch step through four levels; zoom changes what is drawn, not only its size:
+
+| Level | Shows |
+| --- | --- |
+| Overview | Each top holder is one shape with its progress; arrows merge with counts ("5 open · 1 blocked") |
+| Buckets | Every bucket with uncommitted changes, locks and own goals; arrows labelled |
+| Expectations | Every arrow opens into a card: what, steps, asked by. Buckets unrelated to the selection fade |
+| Files | Buckets open into their files with thumbnails; arrows start at the delivered files |
+
+**Group by.** A lens per holder kind (Discipline, Place, ...) shows each bucket
+once, under one holder, which makes the semilattice a tree for a moment. The
+other holders stay visible as "also in" tags, and nested holders show as
+sub-groups. All overlaps goes back to the regions. Zoom hides detail; a lens
+hides overlap.
+
+**Bucket page.** Overview shows what is expected from the bucket as cards with
+the Asked → Working → Delivered → Accepted steps, thumbnails of the delivered
+files, the commit the delivery is pinned to, Compare with last delivery (the
+image diff between the pinned version and the working copy), Withdraw and
+Deliver. Below, what the bucket is waiting on, with Accept and Send back.
+On the right: a small drawing of the buckets it sits in (and what else is in
+them), and the locks on its files. Changes, Files and History are as before.
+
+**Waiting on me** lists deliveries to accept and requests to deliver for the
+buckets you work in (pick them from your name in the top bar). **List** shows
+every expectation in a table, and **Board** is the stage board from before.
+Ctrl+K jumps to a bucket, file or expectation.
+
+![Bucket page](docs/bucket.png)
+
+**Board.** The stage view from earlier versions:
 
 **Pipeline board.** Every bucket is a stage, ordered so that a stage comes
 after the stages it expects work from. Each stage shows:
 
 - what it has to deliver to others (pebbles), with a tick box per request and
   **Finalize** for the selected ones (or all of them);
-- what it is waiting on (expectations), marked Pending, Delivered or Met;
+- what it is waiting on (expectations), with their state;
 - uncommitted files, locks and the last commit.
 
 **New expectation** opens a dialog with "Delivered by → Needed by" and a
@@ -68,6 +118,9 @@ and every 20 seconds while visible. Dark and light themes; dark is the default.
 | --- | --- |
 | Ctrl+Enter | Commit (in the message box), confirm a dialog |
 | Ctrl+R | Refresh |
+| Ctrl+K | Jump to a bucket, file or expectation |
+| Ctrl + / Ctrl − | More or less detail on the map (also Ctrl+scroll, pinch) |
+| Esc | Clear the selection on the map |
 | `/` | Filter the file list |
 | ↑ ↓ or J K | Next / previous file |
 | 1 2 3 4 | Side by side, swipe, onion skin, difference |
@@ -80,11 +133,13 @@ and every 20 seconds while visible. Dark and light themes; dark is the default.
   - Reads go through the **buckets library** (`buckets` crate): the same
     database connection, manifests, stat-cached scanner, object store and lock
     table that the CLI uses.
-  - Changes (commit, lock, unlock, finalize, expect, revert, stash, push, pull,
-    remote set) run the **buckets CLI** with `--json`. Those commands live in
+  - Changes (commit, lock, unlock, finalize, expect, expectation steps,
+    holder add/remove/kind, create, revert, stash, push, pull, remote set) run
+    the **buckets CLI** with `--json`. Those commands live in
     the CLI binary and carry the safety rules (lock checks, transactions,
     atomic writes), so the app can never disagree with the CLI.
-- `ui/`: plain HTML, CSS and JavaScript modules, no build step.
+- `ui/`: plain HTML, CSS and JavaScript modules, no build step. The map's
+  layout (regions, lanes, arrow routing, semantic zoom) is in `ui/js/map.js`.
 
 One window works on one repository, because the library keeps one global
 database connection. Opening another repository restarts the app on it.
@@ -130,31 +185,26 @@ otherwise `user@host`, like the CLI.
 ## Try it with a demo repository
 
 ```bash
-python3 scripts/make_demo_repo.py /tmp/demo   # needs Pillow and a database
+python3 scripts/make_demo_repo.py /tmp/demo           # canalgame (needs Pillow and a database)
+python3 scripts/make_demo_repo.py /tmp/demo --flat    # narrowboat: no buckets in buckets
 cargo run --manifest-path src-tauri/Cargo.toml -- /tmp/demo/canalgame
 ```
 
-It creates four stages (concept, texturing, modelling, engine) with textures,
-expectations between them, a few locks (one held by "maya@studio-pc") and
-uncommitted edits.
+`--db-host`, `--db-name` and `--db-user` point the demo at a database of its
+own (they are passed to `buckets init`).
 
-## Tests
+canalgame has two top-level buckets (concept, engine), holders of two kinds
+(texturing and modelling are disciplines; Act 1, Island Market and Lock 12 are
+places, with Act 1 holding the other two), and seven work buckets that sit in
+one to three holders each. Its fifteen expectations are in every state, some
+delivered with files pinned to a commit; there are locks (some held by "sam"
+and "maya") and uncommitted edits. narrowboat is a five-bucket pipeline with no
+holders, for the flat map.
 
-```bash
-cd src-tauri && cargo test       # unit tests: diffs, .blend thumbnails, CLI errors
-```
+`BUCKETS_OPEN` starts the app on a given view, for demos and screenshots, e.g.
+`BUCKETS_OPEN="view=map,level=files,select=brick"`,
+`BUCKETS_OPEN="view=map,lens=discipline"` or
+`BUCKETS_OPEN="bucket=brick,compare=Brick set"`.
 
-`tests/e2e.py` drives the real app through `tauri-driver` on Linux: it commits,
-compares textures in every mode, locks a file, finalizes a request, adds an
-expectation, pushes to a remote and switches themes, saving a screenshot of
-each step. Setup is in the file's header.
-
-## Known limits
-
-- Commit records every change in the bucket; the CLI has no partial commits.
-- Finalize marks an expectation as met only when it was the stage's own goal.
-  For requests from another stage the app shows the expectation as
-  **Delivered** once all its requests are finalized.
-- No previews for PSD, `.uasset`/`.umap` or Houdini files yet.
-- Built and tested on Linux. macOS and Windows build in principle but have not
-  been tried.
+On Wayland with an NVIDIA GPU, start it with `WEBKIT_DISABLE_DMABUF_RENDERER=1`
+(WebKitGTK otherwise fails with "Error 71 (Protocol error)").

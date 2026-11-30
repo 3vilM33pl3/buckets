@@ -11,6 +11,7 @@ export const api = {
   files: (bucketId) => invoke('bucket_files', { bucketId }),
   history: (bucketId) => invoke('bucket_history', { bucketId }),
   commitChanges: (bucketId, commitId) => invoke('commit_changes', { bucketId, commitId }),
+  manifest: (bucketId, commitId = null) => invoke('commit_manifest', { bucketId, commitId }),
   activity: (limit = 150) => invoke('activity', { limit }),
   preview: (bucketId, path, source) => invoke('file_preview', { bucketId, path, source }),
   diff: (bucketId, path, left, right) => invoke('file_diff', { bucketId, path, left, right }),

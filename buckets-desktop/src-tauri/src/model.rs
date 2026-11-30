@@ -28,6 +28,9 @@ pub struct AppStatus {
     pub recent: Vec<String>,
     pub cli: CliInfo,
     pub settings: crate::session::Settings,
+    /// Where to open, from BUCKETS_OPEN (for demos, screenshots and tests),
+    /// e.g. "view=map,level=overview,select=brick" or "bucket=brick".
+    pub open: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -62,6 +65,23 @@ pub struct BucketCard {
     pub last_commit: Option<CommitInfo>,
     pub changes: ChangeCounts,
     pub scan_error: Option<String>,
+    /// What kind of grouping this bucket is (discipline, place, ...), if set.
+    pub kind: Option<String>,
+}
+
+/// One edge of the semilattice: `holder` holds `member`.
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Membership {
+    pub holder_id: Uuid,
+    pub member_id: Uuid,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ManifestEntry {
+    pub path: String,
+    pub hash: String,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -69,11 +89,21 @@ pub struct BucketCard {
 pub struct ExpectationInfo {
     pub id: Uuid,
     pub description: String,
-    /// `pending` or `met`, as stored.
+    /// `pending` (asked), `working`, `delivered`, `met` or `blocked`.
     pub status: String,
-    /// True when stored as met, or every pebble it created has been resolved
-    /// (finalize only marks intrinsic expectations as met).
+    /// True once delivered or met.
     pub delivered: bool,
+    pub created_by: Option<String>,
+    pub updated_at: Option<String>,
+    /// The commit of the delivering bucket the delivery is pinned to.
+    pub delivered_commit_id: Option<Uuid>,
+    /// Files in that commit that satisfy the expectation.
+    pub delivered_files: Vec<String>,
+    pub delivered_by: Option<String>,
+    pub delivered_at: Option<String>,
+    pub accepted_by: Option<String>,
+    /// Why it is blocked, or why a delivery was sent back.
+    pub note: Option<String>,
     pub created_at: String,
     /// The bucket that holds (is waiting on) the expectation.
     pub bucket_id: Uuid,
@@ -107,6 +137,7 @@ pub struct LockInfo {
 #[serde(rename_all = "camelCase")]
 pub struct Board {
     pub buckets: Vec<BucketCard>,
+    pub memberships: Vec<Membership>,
     pub expectations: Vec<ExpectationInfo>,
     pub pebbles: Vec<PebbleInfo>,
     pub locks: Vec<LockInfo>,
