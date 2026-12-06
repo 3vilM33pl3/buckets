@@ -37,10 +37,12 @@ cargo test -- --ignored
 - Some tests use `#[ignore]` and must be explicitly run with `-- --ignored`
 
 ### Environment Variables for Tests
-Skip Docker-dependent tests when Docker is unavailable:
-- `BUCKETS_SKIP_DOCKER_TESTS=1` - Skip tests requiring Docker
-- `BUCKETS_SKIP_DB_TESTS=1` - Skip database tests
+Tests need no database server or Docker: every test repository gets its own DuckDB file.
 - `NO_NETWORK=1` - Skip tests requiring network
+- `BUCKETS_NO_EMBEDDINGS=1` - Skip the embedding model (duplicate-expectation check)
+
+The first build compiles DuckDB from C++ (a few minutes). Linking many test binaries in
+parallel needs memory; `cargo test -j 8` keeps it in check.
 
 ## Architecture Overview
 
@@ -87,8 +89,8 @@ impl BucketCommand for MyCommand {
 Buckets has a two-tier configuration system:
 
 1. **Global Configuration** (`~/.buckets_config.toml`):
-   - Managed via `buckets setup` command
-   - Contains PostgreSQL connection strings and NTP server settings
+   - Managed via `buckets config --global`
+   - Contains the NTP server setting
    - Inherited by new repositories
 
 2. **Repository Configuration** (`.buckets/config`):
@@ -97,19 +99,26 @@ Buckets has a two-tier configuration system:
    - Can override global settings
 
 ### Database & Storage
-- **PostgreSQL** with **pgvector** extension for data persistence and semantic search
-- Schema in `src/postgres_db.rs`, migrations in `src/sql/migrations/`
+- **DuckDB**, one file per repository: `.buckets/buckets.duckdb`. No server, setup or login.
+- `src/db.rs`: `DatabaseManager` (`query`/`execute` with `$n` params, `row.get(i)`, transactions),
+  migrations (`src/sql/duckdb/V<n>__*.sql`, listed in `MIGRATIONS`), busy-retry.
+- One process may write at a time: the CLI opens the database per command; long-running
+  readers (desktop, TUI, buckets-server) use `open_read_only` per read and never hold it.
+- Lists are passed as parameters, e.g. `list_contains($1::UUID[], bucket_id)`.
+- Every bucket has one owner (`buckets.owner`); commits record `parent_id` and `author`.
+  There are no file locks.
+- `buckets import-postgres` copies a pre-0.5 repository from PostgreSQL.
 - File storage: Content-addressable, shared per repository in `.buckets/objects/` (legacy `.b/storage/` still read); commits store full manifests (V4 migration)
 - File hashing: BLAKE3 for content integrity
 - Compression: zstd for efficient storage
 - UUID-based object identification
 
-### Semantic Search (pgvector)
+### Semantic Search
 - Expectations use vector embeddings for duplicate detection
 - Embedding model: `all-MiniLM-L6-v2` (384 dimensions) via Candle
 - Model is lazily loaded and cached globally in `src/utils/embeddings.rs`
 - First run downloads ~90MB model from HuggingFace Hub
-- HNSW index for fast cosine similarity search (>85% threshold warns for duplicates)
+- Stored as `FLOAT[384]`, compared with `array_cosine_distance` (>85% similarity warns)
 
 ### Thread-Local State
 Defined in [main.rs](src/main.rs):
@@ -120,7 +129,7 @@ Defined in [main.rs](src/main.rs):
 ### Error Handling
 All errors use the centralized `BucketError` enum with:
 - `From<io::Error>` implementation for seamless propagation with `?` operator
-- `From<tokio_postgres::Error>` for database errors
+- `DatabaseError(String)` for database errors
 - Custom error variants for domain-specific errors
 
 ### Logging
@@ -136,13 +145,12 @@ All errors use the centralized `BucketError` enum with:
 - Uses `tempfile` crate for isolated test environments
 - Uses `serial_test` crate with `#[serial]` for tests requiring sequential execution
 - Uses `assert_cmd` for CLI testing
-- Uses `testcontainers` with `pgvector/pgvector:pg16` Docker image for database tests
 
 Test naming convention: `test_cli_<command>`
 
 ### Test Fixtures
-- `TestDatabase` - Spins up a PostgreSQL container with pgvector, sets `DATABASE_URL` env var, auto-cleans on drop
-- `RepoFixture` - Creates a complete test repository with initialized database and bucket
+- `RepoFixture` - Creates a test repository (with its DuckDB database) and a bucket
+- `TestDatabase` - Kept only so older tests read the same; it no longer starts anything
 
 ## Project Structure
 ```
@@ -152,13 +160,13 @@ buckets/
 │   ├── main.rs              # Entry point, command dispatch
 │   ├── errors.rs            # Error types
 │   ├── world.rs             # Global state
-│   ├── postgres_db.rs       # Database connection and operations
+│   ├── db.rs                # DuckDB repository database
 │   ├── commands/            # Command implementations
 │   │   ├── mod.rs          # BucketCommand trait
 │   │   ├── init.rs, create.rs, commit.rs, expect.rs, ...
 │   ├── data/                # Core data structures (Bucket, Commit)
 │   ├── utils/               # Utility functions (compression, security, embeddings)
-│   └── sql/migrations/      # PostgreSQL schema migrations (V1, V2, V3)
+│   └── sql/duckdb/          # Schema migrations (V1, ...)
 ├── tests/                   # Integration tests (test_cli_*.rs)
 │   └── common.rs           # Test fixtures (TestDatabase, RepoFixture)
 └── debian/                  # Debian packaging
@@ -171,7 +179,9 @@ A buckets repository has this structure:
 ```
 repo_name/
 ├── .buckets/
-│   └── config              # Repository configuration (TOML, includes database_type)
+│   ├── config              # Repository configuration (TOML)
+│   ├── buckets.duckdb      # Repository database
+│   └── objects/            # Content-addressed file store (zstd)
 └── bucket_name/            # Individual buckets
     └── .b/
         ├── info            # Bucket metadata (TOML: id, name, relative_bucket_path)
@@ -187,5 +197,5 @@ The `ARGS` static in [main.rs](src/main.rs:23) is initialized lazily using `once
 - Makefile at `Makefile.deb` for package building
 
 ### Diagnostics
-- `buckets doctor` - System diagnostics command that tests database connectivity, NTP server, and pgvector availability
+- `buckets doctor` - Opens the repository database and tests the NTP server
 - Useful for troubleshooting setup issues

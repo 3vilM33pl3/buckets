@@ -18,8 +18,8 @@ Buckets is a version control and workflow management tool designed specifically 
 - **Expectation Management**: Define and check requirements between workflow stages
 - **File Integrity**: BLAKE3 hashing ensures file integrity
 - **Compression**: Built-in zstd compression for efficient storage
-- **Semantic Search**: AI-powered duplicate detection for expectations using `pgvector`
-- **Database Backend**: PostgreSQL for reliable data persistence
+- **Semantic Search**: AI-powered duplicate detection for expectations
+- **Zero setup**: every repository keeps its data in its own DuckDB file (`.buckets/buckets.duckdb`); no database server, configuration or login
 
 ### How It Works
 
@@ -52,7 +52,7 @@ guides and a full command reference. Open `docs/manual/index.html` in a browser.
 ## Desktop app
 
 `buckets-desktop/` is a desktop app (Tauri) with a pipeline board, visual
-texture diffs, history and file locks, aimed at artists as well as
+texture diffs, an expectation map and history, aimed at artists as well as
 programmers. See [buckets-desktop/README.md](buckets-desktop/README.md).
 
 ## MCP server (AI assistants)
@@ -60,8 +60,8 @@ programmers. See [buckets-desktop/README.md](buckets-desktop/README.md).
 `buckets-mcp/` is an [MCP](https://modelcontextprotocol.io) server, so Claude Code
 and other AI assistants can read and change a Buckets repository. It speaks MCP over
 stdio and runs the installed `buckets` CLI with `--json` for each tool call: status,
-list, history, stats, locks, holders, expectations, check, create, commit, lock,
-unlock, expect, expectation steps, finalize, holder changes, stash, revert, rollback,
+list, history, stats, holders, expectations, check, create, commit,
+expect, expectation steps, finalize, holder changes, stash, revert, rollback,
 push and pull. Every tool takes an optional `path` (the directory to run in).
 
 ```bash
@@ -118,36 +118,24 @@ sudo apt-get purge buckets        # Remove package and config files
 
 ## Commands
 
-### Global Configuration
+### Moving from PostgreSQL
 
-#### `buckets setup`
-Configure global settings for all Buckets repositories on your system.
+Versions before 0.5 kept metadata in a PostgreSQL database. Run this once inside each
+such repository; it copies that repository's buckets, commits, expectations, pebbles and
+holders into `.buckets/buckets.duckdb` and leaves the PostgreSQL data untouched:
 
 ```bash
-buckets setup
+buckets import-postgres --dry-run   # see what would be copied
+buckets import-postgres             # uses .buckets/db_config.toml, or --url postgresql://...
 ```
 
-This interactive command allows you to configure:
-- PostgreSQL connection strings for external databases
-- Custom NTP servers for time synchronization
-- Global defaults inherited by new repositories
+Commands print a reminder in repositories that still need it.
 
-See [Setup Command Documentation](docs/setup_command.md) for detailed usage.
+### buckets-server
 
-### buckets-server database TLS/mTLS environment
-
-`buckets-server` always requires `DATABASE_URL` and can optionally use certificate-based TLS:
-
-- `DATABASE_URL=postgresql://buckets_server@10.22.6.42:5432/buckets`
-- `BUCKETS_DB_TLS_CA_CERT_PATH=/etc/buckets/certs/root_ca.crt`
-- `BUCKETS_DB_TLS_CLIENT_CERT_PATH=/etc/buckets/certs/buckets_server.crt`
-- `BUCKETS_DB_TLS_CLIENT_KEY_PATH=/etc/buckets/certs/buckets_server.key`
-
-Notes:
-
-- Set only `BUCKETS_DB_TLS_CA_CERT_PATH` for server-verified TLS.
-- Set all three TLS variables for mTLS.
-- If only one of client cert/key is set, `buckets-server` exits with a validation error.
+`buckets-server --repo <path>` serves one repository read only over HTTP
+(buckets, commits, expectations, pebbles, graph and search). It opens the repository's
+database only for the length of each request.
 
 ### Repository Management
 
@@ -246,21 +234,10 @@ buckets stash pop               # re-apply the newest stash
 buckets stash drop
 ```
 
-### Locks
-Lock files that cannot be merged (`.uasset`, `.umap`, `.blend`, ...). While a file is
-locked, `buckets commit` refuses changes to it from anyone except the lock owner.
-The owner is `BUCKETS_USER` when set (useful for agents), otherwise `user@host`.
-
-```bash
-buckets lock Maps/L_Island.umap
-buckets locks
-buckets unlock Maps/L_Island.umap
-buckets unlock --force Maps/L_Island.umap   # break someone else's lock
-```
-
 ### Sharing between machines
-Commit metadata lives in the shared PostgreSQL database; file contents travel through a
-remote object store, which is any directory (for example a NAS mount).
+File contents can be copied to a remote object store, which is any directory (for
+example a NAS mount). Metadata stays in the repository's own database; sharing it
+between people comes with the Buckets server (see docs/plans/duckdb-and-sync-server.md).
 
 ```bash
 buckets remote set /mnt/nas/buckets-objects   # stored in .buckets/remote.toml
@@ -333,8 +310,8 @@ buckets holder list
 ### Diagnostics
 
 ```bash
-buckets doctor              # global settings: database, pgvector, time server
-buckets doctor --use-repo   # this repository's database settings
+buckets doctor              # this repository's database (if in one) and the time server
+buckets doctor --use-repo   # fail when not run inside a repository
 ```
 
 ### Scripting and agents
@@ -358,7 +335,7 @@ buckets schema
 
 - Rust 1.70 or later
 - Cargo
-- PostgreSQL with `pgvector` extension installed
+- A C++ compiler (DuckDB is built from source the first time; it takes a few minutes)
 
 ### Building from Source
 
@@ -414,12 +391,13 @@ buckets/
   changed files; their history is read by folding earlier commits together.
 - **Status cache**: `.b/index.json` caches each file's size, modification time and hash, so
   `status` and `commit` only re-hash files that changed. Hashing uses a 1 MiB buffer and all CPU cores.
-- **Database**: PostgreSQL stores metadata, commit history, locks and expectations.
-  `pgvector` is optional: without it, duplicate-expectation search is turned off.
-- **Credentials**: Database passwords are never written into the repository. They come from
-  `DATABASE_URL`, `BUCKETS_DB_PASSWORD`, the global config, or `~/.buckets_credentials.toml`
-  (mode 0600; override the path with `BUCKETS_CREDENTIALS_FILE`). `buckets init --external-password`
-  stores the password there.
+- **Database**: each repository has one DuckDB file, `.buckets/buckets.duckdb`, holding
+  buckets (each with one owner), commits (with parent and author), expectations, pebbles and
+  holder links. The schema is `buckets schema`. DuckDB lets one program write at a time: the CLI
+  opens it per command, while the desktop app, TUI and server only open it briefly to read, so
+  they never block the CLI. A command that finds the database busy retries for a few seconds.
+- **Duplicate expectations**: sentence embeddings (all-MiniLM-L6-v2, 384 numbers) are stored
+  with each expectation and compared with DuckDB's `array_cosine_distance`.
 
 ## Contributing
 

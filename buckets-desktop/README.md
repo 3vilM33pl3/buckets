@@ -2,7 +2,7 @@
 
 A desktop app for buckets, made for artists as much as for programmers. It
 shows who needs what from whom as a map, compares textures visually, and makes
-file locks visible and easy to take.
+commits a click away.
 
 ![Expectation map](docs/map.png)
 
@@ -34,7 +34,7 @@ looks different, going from the whole pipeline down to one bucket's files:
 | Flow | Where is work stuck? | Buckets in delivery order, each with a queue of open work (asked, in progress, blocked, delivered and waiting to be checked). Line thickness is the open work between two buckets, the longest open chain glows, and a ranked list shows what holds the most buckets up, with who asked. |
 | Groups | How is the work organised? | The overlapping regions described above, with Group by. |
 | Connections | Who do I depend on, who depends on me, who do I talk to? | One bucket in the middle, what it waits on to the left, who depends on it to the right, and their dependants fading out further along. The people involved, and why. |
-| Files | What went where? | One bucket's files in the middle with thumbnails and locks, lines to the buckets each file was delivered to (at which commit, flagged when the file changed since), and the files that came in from upstream. |
+| Files | What went where? | One bucket's files in the middle with thumbnails, lines to the buckets each file was delivered to (at which commit, flagged when the file changed since), and the files that came in from upstream. |
 
 Click a bucket in Connections or Files to centre on it.
 
@@ -50,7 +50,7 @@ files, the commit the delivery is pinned to, Compare with last delivery (the
 image diff between the pinned version and the working copy), Withdraw and
 Deliver. Below, what the bucket is waiting on, with Accept and Send back.
 On the right: a small drawing of the buckets it sits in (and what else is in
-them), and the locks on its files. Changes, Files and History are as before.
+them). Changes, Files and History are as before.
 
 **Waiting on me** lists deliveries to accept and requests to deliver for the
 buckets you work in (pick them from your name in the top bar). **List** shows
@@ -67,14 +67,13 @@ after the stages it expects work from. Each stage shows:
 - what it has to deliver to others (pebbles), with a tick box per request and
   **Finalize** for the selected ones (or all of them);
 - what it is waiting on (expectations), with their state;
-- uncommitted files, locks and the last commit.
+- uncommitted files and the last commit.
 
 **New expectation** opens a dialog with "Delivered by → Needed by" and a
 description, the same as `buckets expect "…" --from A --in-bucket B`.
 
 **Changes.** The files that differ from the last commit, grouped as Modified,
-New and Deleted, with a commit box underneath (Ctrl+Enter commits). If a
-changed file is locked by someone else the app says so before you try.
+New and Deleted, with a commit box underneath (Ctrl+Enter commits).
 
 **Visual diffs.** Select a texture to compare the committed version with the
 working copy:
@@ -100,11 +99,9 @@ files each commit changed, and the same viewer between a commit and the one
 before it. **Restore this version** puts an old version back in the working
 folder (`buckets revert <file> --commit <id>`).
 
-**Files and locks.** The Files tab lists every file by folder, with filters for
-scenes (Blender, Houdini, Unreal, Substance), images, locked and mine. Lock or
-unlock one file from its row, or tick several and lock them together. The
-**Locks** page lists every lock in the repository with who holds it and since
-when; breaking someone else's lock asks first.
+**Files.** The Files tab lists every file by folder, with filters for scenes
+(Blender, Houdini, Unreal, Substance) and images. There are no locks: every
+bucket has one owner, and others take delivered work into buckets of their own.
 
 **Activity.** Every commit across the pipeline by day; click one to open it.
 
@@ -134,18 +131,19 @@ and every 20 seconds while visible. Dark and light themes; dark is the default.
 
 - `src-tauri/`: a [Tauri 2](https://tauri.app) app in Rust.
   - Reads go through the **buckets library** (`buckets` crate): the same
-    database connection, manifests, stat-cached scanner, object store and lock
-    table that the CLI uses.
-  - Changes (commit, lock, unlock, finalize, expect, expectation steps,
+    repository database, manifests, stat-cached scanner and object store that
+    the CLI uses. The app opens the database (`.buckets/buckets.duckdb`) read
+    only and only for the length of a read, so the CLI can always write.
+  - Changes (commit, finalize, expect, expectation steps,
     holder add/remove/kind, create, revert, stash, push, pull, remote set) run
     the **buckets CLI** with `--json`. Those commands live in
-    the CLI binary and carry the safety rules (lock checks, transactions,
+    the CLI binary and carry the safety rules (ownership, transactions,
     atomic writes), so the app can never disagree with the CLI.
 - `ui/`: plain HTML, CSS and JavaScript modules, no build step. The map's
   layout (regions, lanes, arrow routing, semantic zoom) is in `ui/js/map.js`.
 
-One window works on one repository, because the library keeps one global
-database connection. Opening another repository restarts the app on it.
+One window works on one repository. Opening another repository restarts the
+app on it.
 
 ## Run it
 
@@ -158,8 +156,8 @@ sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libssl-dev
 macOS needs nothing extra. Windows needs WebView2 (already on Windows 11).
 
 The `buckets` CLI must be installed (on PATH, in `~/.cargo/bin`, next to the
-app, or set in Settings), and the database reachable the usual way
-(`DATABASE_URL`, the repository's `db_config.toml`, or `buckets setup`).
+app, or set in Settings). Nothing else: each repository carries its own
+database.
 
 ```bash
 cd buckets-desktop/src-tauri
@@ -182,26 +180,22 @@ does not need WebKitGTK.
 Stored in `~/.config/buckets-desktop/settings.json` (platform config folder
 elsewhere): recent repositories, CLI path, theme, and whether to run the
 semantic duplicate check when adding expectations (off by default, because the
-first run downloads a 90 MB model). Locks are taken as `BUCKETS_USER` if set,
-otherwise `user@host`, like the CLI.
+first run downloads a 90 MB model). You are `BUCKETS_USER` if set, otherwise
+`user@host`, like the CLI.
 
 ## Try it with a demo repository
 
 ```bash
-python3 scripts/make_demo_repo.py /tmp/demo           # canalgame (needs Pillow and a database)
+python3 scripts/make_demo_repo.py /tmp/demo           # canalgame (needs Pillow)
 python3 scripts/make_demo_repo.py /tmp/demo --flat    # narrowboat: no buckets in buckets
 cargo run --manifest-path src-tauri/Cargo.toml -- /tmp/demo/canalgame
 ```
-
-`--db-host`, `--db-name` and `--db-user` point the demo at a database of its
-own (they are passed to `buckets init`).
 
 canalgame has two top-level buckets (concept, engine), holders of two kinds
 (texturing and modelling are disciplines; Act 1, Island Market and Lock 12 are
 places, with Act 1 holding the other two), and seven work buckets that sit in
 one to three holders each. Its fifteen expectations are in every state, some
-delivered with files pinned to a commit; there are locks (some held by "sam"
-and "maya") and uncommitted edits. narrowboat is a five-bucket pipeline with no
+delivered with files pinned to a commit, and there are uncommitted edits. narrowboat is a five-bucket pipeline with no
 holders, for the flat map.
 
 `BUCKETS_OPEN` starts the app on a given view, for demos and screenshots, e.g.

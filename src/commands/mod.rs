@@ -133,6 +133,7 @@ pub(crate) mod expectation;
 pub(crate) mod finalize;
 pub(crate) mod history;
 pub(crate) mod holder;
+pub(crate) mod import_postgres;
 pub(crate) mod init;
 pub(crate) mod list;
 pub(crate) mod remote;

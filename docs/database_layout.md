@@ -1,89 +1,32 @@
+# Database layout
 
-# Database Schema
+Each repository keeps its metadata in one DuckDB file, `.buckets/buckets.duckdb`,
+created by `buckets init` (or on first use). The schema lives in
+[`src/sql/duckdb/V1__schema.sql`](../src/sql/duckdb/V1__schema.sql) and is printed by
+`buckets schema`. Later changes are added as new `V<n>__*.sql` files and listed in
+`MIGRATIONS` in `src/db.rs`; the `schema_migrations` table records which ran.
 
-## Tables and Relationships
+| Table | What it holds |
+|---|---|
+| `repository` | One row: the repository's id. |
+| `buckets` | Every bucket: name, folder (relative to the repository root), kind, **owner**. |
+| `commits` | One row per commit: bucket, **parent commit**, message, **author**, whether it is a full manifest. |
+| `files` | The files of each commit (path and BLAKE3 hash). Commits store every file in the bucket. |
+| `bucket_members` | Which bucket holds which (a directed acyclic graph). |
+| `expectations` | Asked → Working → Delivered → Met (or Blocked), with the delivered commit and files, and a 384-number embedding for the similar-expectation check. |
+| `pebbles` | The work items an expectation puts in the delivering bucket. |
 
-### 1. `buckets`
-This table stores information about buckets.
+Relations are checked by Buckets rather than foreign keys. File contents are not in
+the database: they are in `.buckets/objects`, named by hash and compressed with zstd.
 
-- **SQL**:
-  ```sql
-  CREATE TABLE buckets ( 
-      id UUID PRIMARY KEY,
-      name TEXT NOT NULL,
-      path TEXT NOT NULL
-  );
-  ```
+## Concurrency
 
-- **Columns**:
+DuckDB lets one process at a time open the file for writing. The CLI opens it for one
+command. The desktop app, TUI and `buckets-server` open it read only for the length of
+a read and close it again, so they never keep the CLI out. A program that finds the
+file busy retries for up to 10 seconds (`BUSY_TIMEOUT` in `src/db.rs`).
 
-| Column | Type  | Constraints      |
-|--------|-------|------------------|
-| `id`   | UUID  | PRIMARY KEY      |
-| `name` | TEXT  | NOT NULL         |
-| `path` | TEXT  | NOT NULL         |
+## From PostgreSQL
 
----
-
-### 2. `commits`
-This table records commits related to specific buckets.
-
-- **SQL**:
-  ```sql
-  CREATE TABLE commits (
-      id UUID PRIMARY KEY,
-      bucket_id UUID NOT NULL,
-      message TEXT NOT NULL,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (bucket_id) REFERENCES buckets (id)
-  );
-  ```
-
-- **Columns**:
-
-| Column       | Type      | Constraints                                   |
-|--------------|-----------|-----------------------------------------------|
-| `id`         | UUID      | PRIMARY KEY                                  |
-| `bucket_id`  | UUID      | NOT NULL, FOREIGN KEY → `buckets(id)`         |
-| `message`    | TEXT      | NOT NULL                                     |
-| `created_at` | TIMESTAMP | NOT NULL, DEFAULT CURRENT_TIMESTAMP          |
-
-- **Relationships**:
-    - Each commit is associated with a specific bucket via the `bucket_id` foreign key.
-
----
-
-### 3. `files`
-This table tracks the files associated with each commit.
-
-- **SQL**:
-  ```sql
-  CREATE TABLE files (
-      id UUID PRIMARY KEY,
-      commit_id UUID NOT NULL,
-      file_path TEXT NOT NULL,
-      hash TEXT NOT NULL,
-      FOREIGN KEY (commit_id) REFERENCES commits (id),
-      UNIQUE (commit_id, file_path, hash)
-  );
-  ```
-
-- **Columns**:
-
-| Column       | Type  | Constraints                                   |
-|--------------|-------|-----------------------------------------------|
-| `id`         | UUID  | PRIMARY KEY                                  |
-| `commit_id`  | UUID  | NOT NULL, FOREIGN KEY → `commits(id)`         |
-| `file_path`  | TEXT  | NOT NULL                                     |
-| `hash`       | TEXT  | NOT NULL                                     |
-| *(Unique)*   |       | UNIQUE(commit_id, file_path, hash)           |
-
-- **Relationships**:
-    - Each file is associated with a specific commit via the `commit_id` foreign key.
-
----
-
-## Relationships Summary
-
-1. `buckets` → `commits`: A bucket can have multiple commits. (`buckets.id = commits.bucket_id`)
-2. `commits` → `files`: A commit can reference multiple files. (`commits.id = files.commit_id`)
+Versions before 0.5 used PostgreSQL. `buckets import-postgres` copies a repository's
+rows across, keeping ids; see `src/commands/import_postgres.rs`.

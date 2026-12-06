@@ -1,3 +1,7 @@
+> **Out of date.** This plan was written for versions before 0.5, which used PostgreSQL and
+> had `buckets setup` and file locks. Since 0.5 each repository has its own DuckDB database
+> and needs no setup; the automated tests (`cargo test`) cover what this plan checked by hand.
+
 # Manual Test Plan for Buckets CLI
 
 ## Table of Contents

@@ -11,7 +11,8 @@ pub enum Command {
     Revert(RevertCommand),
     Rollback(RollbackCommand),
     Stash(StashCommand),
-    // File locks for unmergeable assets
+    /// Bring this repository's data over from the PostgreSQL database older versions used
+    ImportPostgres(ImportPostgresCommand),
     // Sharing objects with a remote store (e.g. a NAS mount)
     Remote(RemoteCommand),
     Push(PushCommand),
@@ -58,6 +59,7 @@ impl Command {
             Command::Expectation(cmd) => &cmd.shared,
             Command::Holder(cmd) => &cmd.shared,
             Command::Schema(cmd) => &cmd.shared,
+            Command::ImportPostgres(cmd) => &cmd.shared,
             Command::Config(cmd) => &cmd.shared,
             Command::Doctor(cmd) => &cmd.shared,
             Command::Completions(cmd) => &cmd.shared,
@@ -387,6 +389,26 @@ pub enum HolderAction {
     },
     /// List the buckets in this repository with what they hold and what holds them
     List,
+}
+
+#[derive(Args, Clone)]
+#[command(
+    about = "Copy this repository's buckets, commits and expectations from the PostgreSQL database older versions used",
+    long_about = "Copy this repository's buckets, commits, expectations, pebbles and holders from the \
+PostgreSQL database older versions of Buckets used into the repository's own database \
+(.buckets/buckets.duckdb). The PostgreSQL data is only read, never changed. \
+The connection comes from --url, DATABASE_URL, .buckets/db_config.toml (with the password from \
+BUCKETS_DB_PASSWORD or ~/.buckets_credentials.toml) or the old global configuration, in that order."
+)]
+pub struct ImportPostgresCommand {
+    #[clap(flatten)]
+    pub shared: SharedArguments,
+
+    #[clap(long, help = "PostgreSQL connection, e.g. postgresql://user@host/buckets or host=/run/postgresql user=me dbname=buckets")]
+    pub url: Option<String>,
+
+    #[clap(long, help = "Show what would be copied without writing anything")]
+    pub dry_run: bool,
 }
 
 #[derive(Args, Clone)]

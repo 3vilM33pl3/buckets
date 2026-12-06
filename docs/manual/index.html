@@ -23,7 +23,7 @@
     <h4>Guides</h4>
     <ul>
       <li><a href="buckets-in-buckets.html">Buckets in buckets</a></li>
-      <li><a href="everyday.html">Undo, locks and sharing</a></li>
+      <li><a href="everyday.html">Undo and sharing</a></li>
       <li><a href="desktop-and-claude.html">Desktop app and Claude</a></li>
     </ul>
     <h4>Reference</h4>
@@ -47,7 +47,7 @@
 <h2>The ideas in five minutes</h2>
 
 <h3>Repository</h3>
-<p>A repository is one project, for example your game. On disk it is a folder with a hidden <code>.buckets</code> folder inside. The repository's history (commits, expectations, locks) is kept in a PostgreSQL database, so everyone on the team sees the same picture. File contents are kept in <code>.buckets/objects</code>, compressed and stored once even when many commits use the same file.</p>
+<p>A repository is one project, for example your game. On disk it is a folder with a hidden <code>.buckets</code> folder inside. The repository's history (commits, expectations, holders) is kept in a small database file inside <code>.buckets</code>, so there is nothing to install or set up. File contents are kept in <code>.buckets/objects</code>, compressed and stored once even when many commits use the same file.</p>
 
 <h3>Bucket</h3>
 <p>A bucket is a folder in the repository whose files Buckets keeps versions of. Make one bucket per piece of work that changes hands: <code>concept</code>, <code>modelling</code>, <code>brick</code>, <code>narrowboat</code>. Each bucket has a hidden <code>.b</code> folder with its name and id. You change files in the bucket with any tool you like (Photoshop, Blender, Unreal) and then <strong>commit</strong> to save a version.</p>
@@ -85,8 +85,8 @@
 <h3>Buckets in buckets</h3>
 <p>A bucket can hold other buckets, and one bucket can sit in several holders at once. <code>brick</code> can be in <code>texturing</code> (a discipline) and in <code>Lock 12</code> (a place) at the same time. This is a grouping you add on top. It does not move folders. See <a href="buckets-in-buckets.html">Buckets in buckets</a>.</p>
 
-<h3>Locks</h3>
-<p>Files that cannot be merged, such as <code>.blend</code>, <code>.uasset</code> or <code>.umap</code>, can be locked. While a file is locked, only the person holding the lock can commit changes to it.</p>
+<h3>Owners</h3>
+<p>Every bucket has one owner, the person who made it. Only the owner changes a bucket. Others ask for work with an expectation and take what is delivered into a bucket of their own, so nobody needs to lock files.</p>
 
 <h2>Three ways to use it</h2>
 <table>

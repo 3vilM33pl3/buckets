@@ -23,7 +23,7 @@
     <h4>Guides</h4>
     <ul>
       <li><a href="buckets-in-buckets.html">Buckets in buckets</a></li>
-      <li><a href="everyday.html">Undo, locks and sharing</a></li>
+      <li><a href="everyday.html">Undo and sharing</a></li>
       <li><a href="desktop-and-claude.html" aria-current="page">Desktop app and Claude</a></li>
     </ul>
     <h4>Reference</h4>
@@ -37,7 +37,7 @@
 <p class="lede">The same repository, seen as a map, or handled in plain words.</p>
 
 <h2>The desktop app</h2>
-<p>The desktop app shows who needs what from whom as a map, compares textures visually and makes commits and locks a click away. It works on the same repository and database as the <code>buckets</code> command, so you can mix the two freely.</p>
+<p>The desktop app shows who needs what from whom as a map, compares textures visually and makes commits a click away. It works on the same repository as the <code>buckets</code> command, so you can mix the two freely.</p>
 <figure>
   <img src="../../buckets-desktop/docs/map.png" alt="The expectation map: buckets as cards, expectations as arrows coloured by state, holders as overlapping regions.">
   <figcaption>The expectation map. Arrows run from the bucket that delivers to the bucket that needs the work, coloured by state.</figcaption>
@@ -46,11 +46,11 @@
 <h3>What you can do in it</h3>
 <ul>
   <li><strong>Expectation map.</strong> Click an arrow's label to move an expectation along. Double-click a bucket to open it. The detail slider (or Ctrl + and Ctrl −) zooms from the whole pipeline (Flow: where is work stuck?) through Groups and Connections down to one bucket's Files.</li>
-  <li><strong>Bucket page.</strong> What is expected from the bucket, with Deliver and Withdraw; what it waits on, with Accept and Send back; its holders and locks; and the Changes, Files and History tabs.</li>
+  <li><strong>Bucket page.</strong> What is expected from the bucket, with Deliver and Withdraw; what it waits on, with Accept and Send back; its holders; and the Changes, Files and History tabs.</li>
   <li><strong>Changes and commit.</strong> Changed files grouped as Modified, New and Deleted, with a commit box (Ctrl+Enter).</li>
   <li><strong>Visual diffs.</strong> Side by side, swipe, onion skin and a difference heat map for PNG, JPEG, TGA, TIFF, EXR and more; thumbnails for <code>.blend</code> files.</li>
   <li><strong>Waiting on me.</strong> Deliveries to accept and requests to deliver for the buckets you work in.</li>
-  <li><strong>Locks, Activity and Sync.</strong> Every lock in the repository, every commit by day, and push and pull.</li>
+  <li><strong>Activity and Sync.</strong> Every commit by day, and push and pull.</li>
 </ul>
 <figure>
   <img src="../../buckets-desktop/docs/texture-diff.png" alt="Two versions of a texture compared side by side.">
@@ -69,12 +69,12 @@ claude mcp add --scope user buckets -- buckets-mcp</code></pre>
   <li>"Ask concept for a side view of the narrowboat for modelling."</li>
   <li>"Put brick, foliage and moss decals in texturing."</li>
 </ul>
-<p>The server offers one tool per command: status, list, history, stats, locks, holders, expectations and check for reading; create, commit, lock, unlock, expect, the expectation steps, finalize, holder changes, stash, revert, rollback, push and pull for changing. Revert, rollback, stash and pull are marked as destructive, so Claude Code asks before running them.</p>
+<p>The server offers one tool per command: status, list, history, stats, holders, expectations and check for reading; create, commit, expect, the expectation steps, finalize, holder changes, stash, revert, rollback, push and pull for changing. Revert, rollback, stash and pull are marked as destructive, so Claude Code asks before running them.</p>
 <p>Options: <code>--buckets-bin PATH</code> (or <code>BUCKETS_BIN</code>) picks the <code>buckets</code> program, <code>--timeout SECONDS</code> (default 300) stops a stuck command, and <code>--dir DIR</code> sets the folder tools run in when Claude doesn't name one.</p>
 
 <h2>Scripts</h2>
 <p>Every command accepts <code>--json</code> and then prints machine-readable output, for example <code>buckets status --json</code> or <code>buckets expectation list --json</code>. Commands never wait for input when there is no terminal: <code>finalize</code> needs <code>--all</code> or <code>--pebble</code>, and <code>expect --no-similarity</code> (or <code>BUCKETS_NO_EMBEDDINGS=1</code>) skips the model download.</p>
-    <div class="next"><a href="everyday.html">← Undo, locks and sharing</a><a href="commands.html">Command reference →</a></div>
+    <div class="next"><a href="everyday.html">← Undo and sharing</a><a href="commands.html">Command reference →</a></div>
     <footer>Buckets 0.4.1 manual. Every command shown here was run against a real repository while writing it.</footer>
   </main>
 </div>

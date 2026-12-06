@@ -77,7 +77,17 @@ fn dispatch() -> Result<(), BucketError> {
     if command_requires_repository(&ARGS.command) {
         // Open (or create) the repository database up front, so a busy or
         // missing repository is reported before the command starts.
-        db::get_database_sync()?;
+        let db = db::get_database_sync()?;
+        if !matches!(ARGS.command, Command::ImportPostgres(_)) {
+            let current_dir = CURRENT_DIR.with(|dir| dir.clone());
+            if let Some(buckets_dir) = utils::utils::find_bucket_repo(&current_dir) {
+                if let Some(hint) = utils::runtime::RuntimeManager::block_on(async {
+                    Ok(commands::import_postgres::needs_import_hint(&buckets_dir, &db).await)
+                })? {
+                    eprintln!("{}", hint);
+                }
+            }
+        }
     }
 
     match &ARGS.command {
@@ -106,6 +116,9 @@ fn dispatch() -> Result<(), BucketError> {
         }
         Command::Holder(command) => commands::holder::Holder::new(command).execute()?,
         Command::Schema(command) => commands::schema::Schema::new(command).execute()?,
+        Command::ImportPostgres(command) => {
+            commands::import_postgres::ImportPostgres::new(command).execute()?
+        }
         // Global commands
         Command::Config(command) => commands::config::Config::new(command).execute()?,
         Command::Doctor(command) => commands::doctor::Doctor::new(command).execute()?,

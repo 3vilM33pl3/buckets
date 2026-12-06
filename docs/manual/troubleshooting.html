@@ -23,7 +23,7 @@
     <h4>Guides</h4>
     <ul>
       <li><a href="buckets-in-buckets.html">Buckets in buckets</a></li>
-      <li><a href="everyday.html">Undo, locks and sharing</a></li>
+      <li><a href="everyday.html">Undo and sharing</a></li>
       <li><a href="desktop-and-claude.html">Desktop app and Claude</a></li>
     </ul>
     <h4>Reference</h4>
@@ -36,24 +36,22 @@
 <h1>Troubleshooting</h1>
 <p class="lede">Common messages and what to do about them.</p>
 
-<p>Start with <code>buckets doctor --use-repo</code> inside the repository. It tests the repository's database connection, its tables, pgvector and the time server, and says which one fails. Add <code>-v</code> to any command for debug logging.</p>
+<p>Start with <code>buckets doctor --use-repo</code> inside the repository. It opens the repository's database, counts what is in it and tests the time server, and says which one fails. Add <code>-v</code> to any command for debug logging.</p>
 
 <h2>"Not in a buckets repository"</h2>
 <p>You are outside a repository. <code>cd</code> into the repository's folder (the one with <code>.buckets</code> inside) or one of its buckets.</p>
 
 <h2>"Not in a bucket"</h2>
-<p><code>commit</code>, <code>lock</code>, <code>locks</code>, <code>stash</code>, <code>revert</code> and <code>rollback</code> act on one bucket. Run them inside that bucket's folder.</p>
+<p><code>commit</code>, <code>stash</code>, <code>revert</code> and <code>rollback</code> act on one bucket. Run them inside that bucket's folder.</p>
 
-<h2>Cannot connect to the database</h2>
-<ul>
-  <li>Check that PostgreSQL is running and reachable from your machine.</li>
-  <li>Check the repository's <code>.buckets/db_config.toml</code>: host, port, database and user.</li>
-  <li>Check the password: <code>BUCKETS_DB_PASSWORD</code>, or your <code>~/.buckets_credentials.toml</code>. Running <code>buckets init</code> with <code>--external-password</code> stores it there.</li>
-  <li>For a server that needs certificates, set the TLS paths in <code>buckets setup</code>.</li>
-</ul>
+<h2>"The repository database is in use by another Buckets program"</h2>
+<p>One program at a time can write to a repository's database. Buckets waits a few seconds for the other one to finish first; this message means it didn't. Usually another <code>buckets</code> command is still running in the same repository. Wait for it, or close it, and try again. The desktop app and the TUI only read briefly and don't cause this.</p>
 
-<h2>"vector" extension or permission errors on first use</h2>
-<p>Buckets creates the <code>vector</code> extension the first time. If the database user isn't allowed to, ask an administrator to run <code>CREATE EXTENSION vector;</code> in the database once, or use the <code>pgvector/pgvector</code> Docker image, which has it available.</p>
+<h2>"This repository's data is still in PostgreSQL"</h2>
+<p>The repository was made by a version before 0.5. Run <code>buckets import-postgres</code> inside it once. It reads the connection from <code>.buckets/db_config.toml</code> (or <code>--url</code>), copies the repository's history into <code>.buckets/buckets.duckdb</code> and leaves the PostgreSQL database unchanged.</p>
+
+<h2>"This repository was used by a newer version of Buckets"</h2>
+<p>Someone opened the repository with a newer Buckets, which upgraded its database. Update Buckets.</p>
 
 <h2><code>expect</code> takes a long time the first time</h2>
 <p>It is downloading the 90 MB model it uses to spot similar expectations. That happens once. Use <code>--no-similarity</code> or <code>BUCKETS_NO_EMBEDDINGS=1</code> to skip the check.</p>
@@ -63,9 +61,6 @@
 
 <h2>"… cannot be marked blocked" (or delivered, met, reopened)</h2>
 <p>Steps follow an order. Accept works only on a delivered expectation, reopen only on a delivered or met one, and block not on a met one. Check the current step with <code>buckets expectation list</code>.</p>
-
-<h2><code>commit</code> refuses a file because it is locked</h2>
-<p>Someone else holds the lock. <code>buckets locks</code> shows who. Ask them to unlock it, or, if they are away, break it with <code>buckets unlock --force &lt;file&gt;</code>.</p>
 
 <h2>"Commit refused: this bucket has commits you haven't pulled yet"</h2>
 <p>Someone else committed to the bucket after your last pull, and committing now would put back their files' older versions. Run <code>buckets pull</code>, then commit again. If <code>pull</code> reports a conflict, you both changed the same file; see <a href="everyday.html#behind">Pull before you commit</a>.</p>

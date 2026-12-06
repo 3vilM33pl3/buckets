@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Undo, locks and sharing · Buckets manual</title>
+<title>Undo and sharing · Buckets manual</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -23,7 +23,7 @@
     <h4>Guides</h4>
     <ul>
       <li><a href="buckets-in-buckets.html">Buckets in buckets</a></li>
-      <li><a href="everyday.html" aria-current="page">Undo, locks and sharing</a></li>
+      <li><a href="everyday.html" aria-current="page">Undo and sharing</a></li>
       <li><a href="desktop-and-claude.html">Desktop app and Claude</a></li>
     </ul>
     <h4>Reference</h4>
@@ -33,7 +33,7 @@
     </ul>
   </nav>
   <main>
-<h1>Undo, locks and sharing</h1>
+<h1>Undo and sharing</h1>
 <p class="lede">Getting old versions back, putting work aside, keeping others off a file while you edit it, and sharing files between machines.</p>
 
 <h2 id="undo">Undo</h2>
@@ -57,17 +57,9 @@ buckets stash pop        <span class="c"># bring the newest stash back</span>
 buckets stash drop       <span class="c"># or delete it without applying it</span></code></pre>
 <p><code>buckets stash</code> on its own is the same as <code>buckets stash save</code>. <code>pop</code> refuses when the bucket has uncommitted changes; add <code>--force</code> to apply anyway.</p>
 
-<h2 id="locks">Locks</h2>
-<p>Two people can't both edit a <code>.blend</code>, <code>.uasset</code> or <code>.umap</code> file and combine the results. Lock such a file before you start. While it is locked, nobody else can commit changes to it.</p>
-<pre><code>buckets lock boat_sketch.png
-<span class="o">locked: boat_sketch.png (olivier@monolith)</span>
-buckets locks
-<span class="o">boat_sketch.png  olivier@monolith  (since 2026-12-06 15:50)</span>
-buckets unlock boat_sketch.png</code></pre>
-<p>Locks are held as <code>user@machine</code>, or as the value of <code>BUCKETS_USER</code> when it is set. If someone left for the holidays with a file locked, break the lock with <code>buckets unlock --force &lt;file&gt;</code>. Tell them first.</p>
-
 <h2 id="sharing">Sharing between machines</h2>
-<p>Commits, expectations and locks are in the shared database, so everyone sees them straight away. The file contents travel separately, through a <strong>remote store</strong>: any folder that everyone can reach, such as a NAS mount or a network share.</p>
+<p>Each repository keeps its history (commits, expectations, holders) in its own database, <code>.buckets/buckets.duckdb</code>. Sharing that history with other people will go through a Buckets server, which is being built. File contents can already travel through a <strong>remote store</strong>: any folder you can reach from several machines, such as a NAS mount or a network share.</p>
+<div class="note"><p>Every bucket has one owner, the person who made it. Others don't change it: they ask for work with an expectation and take what is delivered into a bucket of their own. So two people never edit the same bucket, and there is nothing to lock.</p></div>
 <pre><code>buckets remote set /mnt/nas/canalgame-objects   <span class="c"># once per repository copy</span>
 buckets push                                    <span class="c"># send the files of your commits</span>
 buckets pull                                    <span class="c"># bring your folders up to the latest commits</span>
