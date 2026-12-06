@@ -626,6 +626,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "buckets-mcp"
+version = "0.4.1"
+dependencies = [
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "buckets-server"
 version = "0.4.1"
 dependencies = [

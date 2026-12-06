@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "buckets-tui", "buckets-server"]
+members = [".", "buckets-tui", "buckets-server", "buckets-mcp"]
 exclude = ["buckets-desktop"]
 
 [package]

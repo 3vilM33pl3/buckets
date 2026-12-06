@@ -49,6 +49,23 @@ Once the concept art is ready and approved, you finalize the bucket. The 3D mode
 texture diffs, history and file locks, aimed at artists as well as
 programmers. See [buckets-desktop/README.md](buckets-desktop/README.md).
 
+## MCP server (AI assistants)
+
+`buckets-mcp/` is an [MCP](https://modelcontextprotocol.io) server, so Claude Code
+and other AI assistants can read and change a Buckets repository. It speaks MCP over
+stdio and runs the installed `buckets` CLI with `--json` for each tool call: status,
+list, history, stats, locks, holders, expectations, check, create, commit, lock,
+unlock, expect, expectation steps, finalize, holder changes, stash, revert, rollback,
+push and pull. Every tool takes an optional `path` (the directory to run in).
+
+```bash
+cargo install --path buckets-mcp --locked
+claude mcp add --scope user buckets -- buckets-mcp
+```
+
+Options: `--buckets-bin PATH` (or `BUCKETS_BIN`) picks the CLI, `--timeout SECONDS`
+(default 300) stops a stuck command, `--dir DIR` sets the default directory.
+
 ## Installation
 
 ### From Source
