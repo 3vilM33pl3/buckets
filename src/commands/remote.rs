@@ -21,6 +21,7 @@ use crate::data::bucket::{read_bucket_info, Bucket, BucketTrait};
 use crate::data::manifest::{known_hashes_by_path, load_commit_with_store, referenced_hashes};
 use crate::errors::BucketError;
 use crate::postgres_db::get_database;
+use crate::utils::head;
 use crate::utils::object_store::{
     is_safe_relative, remove_file_and_prune, unsafe_path_error, write_atomically, ObjectStore,
 };
@@ -236,6 +237,9 @@ pub struct PullSummary {
     pub commit_id: Option<String>,
     pub updated: Vec<String>,
     pub removed: Vec<String>,
+    /// Local edits to files that did not change upstream: kept as they are.
+    pub kept: Vec<String>,
+    /// Local edits to files that changed upstream (or that can't be told apart): not updated.
     pub conflicts: Vec<String>,
     pub objects_fetched: usize,
 }
@@ -290,8 +294,14 @@ impl BucketCommand for Pull {
                         s.objects_fetched
                     ),
                 }
+                for k in &s.kept {
+                    println!("  kept your edit: {}", k);
+                }
                 for c in &s.conflicts {
-                    println!("  kept local edit: {} (use --force to overwrite)", c);
+                    println!(
+                        "  conflict: {} changed upstream and you edited it; not updated (use --force to take theirs)",
+                        c
+                    );
                 }
             }
         }
@@ -440,6 +450,9 @@ pub fn pull_bucket(
         }
     }
 
+    // Conflicts so far are local edits; any found below are files or folders
+    // in the way (or a symlinked parent), which are never just "kept".
+    let edit_conflicts = summary.conflicts.len();
     for (path, hash) in &target {
         if summary.conflicts.contains(path) || local_files.get(path) == Some(hash) {
             continue;
@@ -469,6 +482,39 @@ pub fn pull_bucket(
         }
         local.restore(hash, &dest, Some(bucket_path))?;
         summary.updated.push(path.clone());
+    }
+
+    // A local edit to a file the latest commit did not change (it is the same
+    // as in the commit this copy is based on) is simply kept: it is your
+    // uncommitted work. An edit to a file that did change upstream is a real
+    // conflict: committing would undo the other change, so `.b/head` stays
+    // where it was and `commit` keeps refusing until it is sorted out.
+    if !summary.conflicts.is_empty() {
+        if let Some(base) = head::read(bucket_path) {
+            let base_files: BTreeMap<String, String> = RuntimeManager::block_on(async {
+                let db = get_database().await?;
+                load_commit_with_store(&*db, bucket.id, Some(base)).await
+            })?
+            .map(|r| {
+                r.data
+                    .files
+                    .iter()
+                    .map(|f| (portable(&f.name), f.hash.to_hex().to_string()))
+                    .collect()
+            })
+            .unwrap_or_default();
+            let structural = summary.conflicts.split_off(edit_conflicts);
+            let (kept, mut conflicts): (Vec<String>, Vec<String>) = summary
+                .conflicts
+                .drain(..)
+                .partition(|p| base_files.get(p) == target.get(p) && !structural.contains(p));
+            conflicts.extend(structural);
+            summary.kept = kept;
+            summary.conflicts = conflicts;
+        }
+    }
+    if summary.conflicts.is_empty() {
+        head::write(bucket_path, resolved.id)?;
     }
     Ok(summary)
 }

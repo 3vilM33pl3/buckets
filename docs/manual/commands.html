@@ -55,7 +55,7 @@
   <tr><td><code>buckets create &lt;name&gt;</code></td><td>Make a bucket. <code>--in HOLDER</code> (repeatable) puts it in holding buckets; <code>--kind KIND</code> says what kind of grouping it is (discipline, place, …).</td><td>Repository top folder</td></tr>
   <tr><td><code>buckets list</code></td><td>List the repository's buckets with their ids and folders.</td><td>Repository</td></tr>
   <tr><td><code>buckets status</code></td><td>In a bucket: files that are new, modified, deleted or committed. At the top: the repository's buckets.</td><td>Bucket folder or repository</td></tr>
-  <tr><td><code>buckets commit "&lt;message&gt;"</code></td><td>Save a version of every file in the bucket. Refuses changes to files someone else has locked.</td><td>Bucket folder</td></tr>
+  <tr><td><code>buckets commit "&lt;message&gt;"</code></td><td>Save a version of every file in the bucket. Refuses changes to files someone else has locked, and refuses when someone committed to the bucket since your last pull (<a href="everyday.html#behind">pull first</a>); <code>--force</code> commits anyway.</td><td>Bucket folder</td></tr>
   <tr><td><code>buckets history</code></td><td>Commits, newest first. In a bucket: that bucket's. At the top: every bucket's in the repository.</td><td>Bucket folder or repository</td></tr>
   <tr><td><code>buckets stats</code></td><td>Number of buckets, commits and files, overall and per bucket.</td><td>Repository</td></tr>
   <tr><td><code>buckets revert [file]</code></td><td>Restore a file (or every file) from the latest commit, or from <code>--commit ID</code>. Overwrites the working copy.</td><td>Bucket folder</td></tr>
@@ -100,7 +100,7 @@
   <tr><th>Command</th><th>What it does</th><th>Run in</th></tr>
   <tr><td><code>buckets remote set &lt;folder&gt;</code></td><td>Use a shared folder (for example a NAS mount) as the remote store. <code>remote show</code> and <code>remote unset</code> show and remove it; <code>BUCKETS_REMOTE</code> overrides it.</td><td>Repository</td></tr>
   <tr><td><code>buckets push</code></td><td>Copy committed files the remote store doesn't have yet.</td><td>Repository</td></tr>
-  <tr><td><code>buckets pull</code></td><td>Bring the working files up to the latest commit, fetching what's needed from the remote store. <code>--force</code> also overwrites uncommitted edits.</td><td>Repository or bucket folder</td></tr>
+  <tr><td><code>buckets pull</code></td><td>Bring the working files up to the latest commit, fetching what's needed from the remote store. Keeps your edits to files nobody else changed; reports a conflict for files you both changed. <code>--force</code> also overwrites uncommitted edits.</td><td>Repository or bucket folder</td></tr>
 </table>
 
 <h2 id="environment">Environment variables</h2>
@@ -122,6 +122,7 @@
   <tr><td><code>.buckets/objects/</code></td><td>Compressed file contents, stored once per distinct file.</td></tr>
   <tr><td><code>.buckets/remote.toml</code></td><td>The remote store setting.</td></tr>
   <tr><td><code>&lt;bucket&gt;/.b/info</code></td><td>The bucket's name and id.</td></tr>
+  <tr><td><code>&lt;bucket&gt;/.b/head</code></td><td>The commit this copy was last committed or pulled at, so <code>commit</code> can tell when you're behind.</td></tr>
   <tr><td><code>&lt;bucket&gt;/.b/stash.json</code></td><td>The bucket's stashes.</td></tr>
   <tr><td><code>~/.buckets_config.toml</code></td><td>Your global settings from <code>buckets setup</code>.</td></tr>
   <tr><td><code>~/.buckets_credentials.toml</code></td><td>Your database passwords.</td></tr>

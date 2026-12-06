@@ -274,9 +274,12 @@ mod tests {
         assert!(!b.join("b.uasset").exists(), "deleted upstream");
         assert!(b.join("untracked.txt").exists(), "untracked files are kept");
 
-        // A local edit is never overwritten without --force.
+        // A local edit is never overwritten without --force. Nobody else
+        // changed the file, so pull keeps it and succeeds.
         fs::write(b.join("a.uasset"), "local edit").unwrap();
-        buckets(&b, &["pull"]).failure();
+        let pulled = json(&b, &["pull", "--json"]);
+        assert_eq!(pulled[0]["kept"], serde_json::json!(["a.uasset"]));
+        assert_eq!(pulled[0]["conflicts"], serde_json::json!([]));
         assert_eq!(
             fs::read_to_string(b.join("a.uasset")).unwrap(),
             "local edit"

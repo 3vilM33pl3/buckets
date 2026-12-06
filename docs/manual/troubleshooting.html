@@ -67,6 +67,9 @@
 <h2><code>commit</code> refuses a file because it is locked</h2>
 <p>Someone else holds the lock. <code>buckets locks</code> shows who. Ask them to unlock it, or, if they are away, break it with <code>buckets unlock --force &lt;file&gt;</code>.</p>
 
+<h2>"Commit refused: this bucket has commits you haven't pulled yet"</h2>
+<p>Someone else committed to the bucket after your last pull, and committing now would put back their files' older versions. Run <code>buckets pull</code>, then commit again. If <code>pull</code> reports a conflict, you both changed the same file; see <a href="everyday.html#behind">Pull before you commit</a>.</p>
+
 <h2><code>finalize</code> says there is no terminal</h2>
 <p>Without a terminal it can't show its menu. Pass <code>--all</code> or <code>--pebble &lt;id or description&gt;</code>.</p>
 

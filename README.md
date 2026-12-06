@@ -272,6 +272,11 @@ buckets pull --force                          # also overwrite local, uncommitte
 `BUCKETS_REMOTE` overrides the configured path. `pull` only fetches the objects the latest
 commit needs, keeps untracked files, and never overwrites a local edit without `--force`.
 
+A commit stores the whole bucket, so `commit` refuses when someone committed to the bucket
+since your last pull (your copy would put back their files' older versions). Run
+`buckets pull`, which keeps your edits to files nobody else changed, then commit.
+`buckets commit --force` commits anyway. The copy's base commit is kept in `.b/head`.
+
 ### Expectations and Workflow
 
 #### `buckets expect`

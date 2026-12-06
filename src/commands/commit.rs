@@ -6,6 +6,7 @@ use crate::data::lock::{blocked_by_locks, current_owner, FileLock};
 use crate::data::manifest::load_commit_async;
 use crate::errors::BucketError;
 use crate::postgres_db::get_database;
+use crate::utils::head;
 use crate::utils::object_store::ObjectStore;
 use crate::utils::runtime::RuntimeManager;
 use crate::utils::scan::scan_bucket;
@@ -48,13 +49,20 @@ impl BucketCommand for Commit {
         let bucket_path = find_bucket_path(&world.work_dir).ok_or(BucketError::NotInBucket)?;
 
         let current_commit = self.list_files_with_metadata_in_bucket(bucket_path.clone())?;
-        let previous = RuntimeManager::block_on(Commit::load_last_commit_async(bucket.id))
-            .map_err(|err| {
+        let latest =
+            RuntimeManager::block_on(load_commit_async(bucket.id, None)).map_err(|err| {
                 BucketError::from(Error::other(format!(
                     "Failed to load previous commit: {}",
                     err
                 )))
             })?;
+        if !self.args.force {
+            if let Some(latest) = &latest {
+                self.refuse_if_behind(&bucket_path, bucket.id, latest.id)?;
+            }
+        }
+        let latest_id = latest.as_ref().map(|r| r.id);
+        let previous = latest.map(|r| r.data);
 
         let changes: Vec<CommittedFile> = match &previous {
             None => {
@@ -80,6 +88,10 @@ impl BucketCommand for Commit {
             Some(previous_commit) => match current_commit.compare(previous_commit) {
                 Some(changes) => changes,
                 None => {
+                    // Nothing to commit, so this copy matches the latest commit.
+                    if let Some(id) = latest_id {
+                        let _ = head::write(&bucket_path, id);
+                    }
                     self.report(&CommitSummary {
                         files: current_commit.files.len(),
                         ..Default::default()
@@ -137,6 +149,13 @@ impl BucketCommand for Commit {
             &changes,
             &self.args.message,
         ))?;
+        if let Some(id) = summary
+            .commit_id
+            .as_deref()
+            .and_then(|id| Uuid::parse_str(id).ok())
+        {
+            head::write(&bucket_path, id)?;
+        }
         self.report(&summary);
         Ok(())
     }
@@ -323,6 +342,56 @@ impl Commit {
     }
 
     /// The full file list of the latest commit of a bucket.
+    /// Refuses when someone committed to the bucket after this copy was last
+    /// committed or pulled: a commit stores the whole bucket, so it would put
+    /// back the older versions of whatever they changed.
+    fn refuse_if_behind(
+        &self,
+        bucket_path: &Path,
+        bucket_id: Uuid,
+        latest_id: Uuid,
+    ) -> Result<(), BucketError> {
+        let Some(base) = head::read(bucket_path) else {
+            return Ok(()); // A copy from before .b/head existed: nothing to compare.
+        };
+        if base == latest_id {
+            return Ok(());
+        }
+        let newer = RuntimeManager::block_on(async {
+            let db = get_database().await?;
+            let rows = db
+                .query(
+                    "SELECT c.message, to_char(c.created_at, 'YYYY-MM-DD HH24:MI')
+                     FROM commits c
+                     WHERE c.bucket_id = $1
+                       AND c.created_at > COALESCE(
+                           (SELECT created_at FROM commits WHERE id = $2), '-infinity')
+                     ORDER BY c.created_at DESC",
+                    &[&bucket_id, &base],
+                )
+                .await?;
+            Ok::<_, BucketError>(
+                rows.iter()
+                    .map(|r| format!("  {}  {}", r.get::<_, String>(1), r.get::<_, String>(0)))
+                    .collect::<Vec<_>>(),
+            )
+        })?;
+        let list = if newer.is_empty() {
+            String::new()
+        } else {
+            format!("\n{}", newer.join("\n"))
+        };
+        Err(BucketError::from(
+            format!(
+                "Commit refused: this bucket has commits you haven't pulled yet:{}\n\
+                 Run `buckets pull` to get them (your uncommitted edits are kept), then commit again.\n\
+                 `buckets commit --force` commits anyway and puts back your older copies of the files they changed.",
+                list
+            )
+            .as_str(),
+        ))
+    }
+
     pub async fn load_last_commit_async(
         bucket_id: Uuid,
     ) -> Result<Option<CommitData>, BucketError> {
@@ -447,6 +516,7 @@ mod tests {
         let commit_cmd = Commit::new(&crate::args::CommitCommand {
             shared: crate::args::SharedArguments::default(),
             message: commit_message.clone(),
+            force: false,
         });
         // Create async runtime for testing
         let rt = tokio::runtime::Runtime::new().expect("Failed to create runtime");
@@ -478,6 +548,7 @@ mod tests {
         let args = crate::args::CommitCommand {
             shared: crate::args::SharedArguments::default(),
             message: message.to_string(),
+            force: false,
         };
         Commit::new(&args)
     }

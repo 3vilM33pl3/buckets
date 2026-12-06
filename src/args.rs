@@ -147,6 +147,12 @@ pub struct CommitCommand {
 
     #[clap(required = true)]
     pub message: String,
+
+    #[clap(
+        long,
+        help = "Commit even if someone committed to this bucket since your last pull (their changes are replaced by your copy)"
+    )]
+    pub force: bool,
 }
 
 #[derive(Args, Clone)]

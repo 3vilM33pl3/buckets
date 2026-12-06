@@ -72,7 +72,20 @@ buckets unlock boat_sketch.png</code></pre>
 buckets push                                    <span class="c"># send the files of your commits</span>
 buckets pull                                    <span class="c"># bring your folders up to the latest commits</span>
 buckets pull --force                            <span class="c"># also overwrite your uncommitted edits</span></code></pre>
-<p><code>pull</code> fetches only the files the latest commit needs, keeps files that aren't under version control, and never overwrites an uncommitted edit unless you add <code>--force</code>. <code>buckets remote show</code> shows the setting and <code>buckets remote unset</code> removes it. The <code>BUCKETS_REMOTE</code> environment variable overrides it.</p>
+<p><code>pull</code> fetches only the files the latest commit needs, keeps files that aren't under version control, and never overwrites an uncommitted edit unless you add <code>--force</code>. It says "kept your edit" for files you changed that nobody else did, and "conflict" for files you both changed. <code>buckets remote show</code> shows the setting and <code>buckets remote unset</code> removes it. The <code>BUCKETS_REMOTE</code> environment variable overrides it.</p>
+
+<h3 id="behind">Pull before you commit</h3>
+<p>A commit saves the whole bucket as it is on your disk. If someone else committed to the bucket since your last pull, your copy still has their files' older versions, and committing would put those back. So <code>commit</code> refuses and lists the commits you don't have yet:</p>
+<pre><code>buckets commit "Ben changes y"
+<span class="o">Commit refused: this bucket has commits you haven't pulled yet:
+  2026-12-06 16:40  Anna changes x
+Run `buckets pull` to get them (your uncommitted edits are kept), then commit again.</span>
+buckets pull
+<span class="o">art: at 5d0c… (1 updated, 0 removed, 1 object(s) fetched)
+  kept your edit: y.txt</span>
+buckets commit "Ben changes y"</code></pre>
+<p>If you both changed the same file, <code>pull</code> reports a conflict, keeps your version and <code>commit</code> keeps refusing. Decide whose version wins: <code>buckets pull --force</code> takes theirs (it overwrites all your uncommitted edits in the bucket, so stash first what you want to keep), and <code>buckets commit --force</code> keeps yours and replaces theirs. Locking such files beforehand avoids the situation.</p>
+<p>Your copy remembers the commit it was last committed or pulled at in <code>.b/head</code>. Copies made before this check existed are checked from their next commit or pull on.</p>
     <div class="next"><a href="buckets-in-buckets.html">← Buckets in buckets</a><a href="desktop-and-claude.html">Desktop app and Claude →</a></div>
     <footer>Buckets 0.4.1 manual. Every command shown here was run against a real repository while writing it.</footer>
   </main>

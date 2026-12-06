@@ -292,12 +292,20 @@ pub fn all() -> Vec<Tool> {
         Tool {
             name: "buckets_commit",
             title: "Commit a bucket",
-            description: "Commit all changes in the current bucket (run in a bucket folder).",
-            properties: || json!({"message": {"type": "string", "description": "Commit message"}}),
+            description: "Commit all changes in the current bucket (run in a bucket folder). Refused when someone else committed to the bucket since this copy was last pulled: run buckets_pull first. Only use force if the user agrees to replace their changes.",
+            properties: || json!({
+                "message": {"type": "string", "description": "Commit message"},
+                "force": {"type": "boolean", "description": "Commit even though the copy is behind; puts back older versions of files others changed"}
+            }),
             required: &["message"],
             read_only: false,
             destructive: false,
-            build: |a| Line::new(&["commit"]).positional(Some(required_text(a, "message")?)).done(),
+            build: |a| {
+                Line::new(&["commit"])
+                    .flag("--force", boolean(a, "force")?)
+                    .positional(Some(required_text(a, "message")?))
+                    .done()
+            },
         },
         Tool {
             name: "buckets_lock",
@@ -620,6 +628,10 @@ mod tests {
         assert_eq!(
             line("buckets_commit", json!({"message": "-not a flag"})).unwrap(),
             ["commit", "--json", "--", "-not a flag"]
+        );
+        assert_eq!(
+            line("buckets_commit", json!({"message": "wip", "force": true})).unwrap(),
+            ["commit", "--json", "--force", "--", "wip"]
         );
         assert_eq!(
             line(
