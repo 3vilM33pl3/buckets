@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buckets in buckets · Buckets manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+  <nav class="side" aria-label="Manual">
+    <a class="brand" href="index.html"><span>●</span> Buckets manual</a>
+    <h4>Start here</h4>
+    <ul>
+      <li><a href="index.html">What Buckets is</a></li>
+    </ul>
+    <h4>Quickstarts</h4>
+    <ul>
+      <li><a href="quickstart-repository.html">1. Set up a repository</a></li>
+      <li><a href="quickstart-bucket.html">2. Create and fill a bucket</a></li>
+      <li><a href="quickstart-expectation.html">3. Your first expectation</a></li>
+    </ul>
+    <h4>Guides</h4>
+    <ul>
+      <li><a href="buckets-in-buckets.html" aria-current="page">Buckets in buckets</a></li>
+      <li><a href="everyday.html">Undo, locks and sharing</a></li>
+      <li><a href="desktop-and-claude.html">Desktop app and Claude</a></li>
+    </ul>
+    <h4>Reference</h4>
+    <ul>
+      <li><a href="commands.html">Command reference</a></li>
+      <li><a href="troubleshooting.html">Troubleshooting</a></li>
+    </ul>
+  </nav>
+  <main>
+<h1>Buckets in buckets</h1>
+<p class="lede">Group buckets by discipline, place, act or anything else. A bucket can sit in several groups at once.</p>
+
+<p>Folders form a tree: every folder has exactly one parent. Real productions don't work like that. The brick texture belongs to <em>texturing</em> (who makes it), to <em>Lock 12</em> and <em>Island Market</em> (where it is used) and through them to <em>Act 1</em>. Buckets lets one bucket sit in several holding buckets, so you can describe all of that at once. This shape is called a semilattice (after Christopher Alexander's essay "A City is Not a Tree").</p>
+
+<svg class="diagram" viewBox="0 0 640 220" role="img" aria-label="brick sits where the texturing and Lock 12 holders overlap.">
+  <rect class="holder" x="30" y="20" width="330" height="180" rx="16"/>
+  <text x="50" y="46" font-weight="600">texturing</text>
+  <text x="50" y="64" class="small">kind: discipline</text>
+  <rect class="holder" x="260" y="60" width="350" height="140" rx="16"/>
+  <text x="590" y="86" text-anchor="end" font-weight="600">Lock 12</text>
+  <text x="590" y="104" text-anchor="end" class="small">kind: place</text>
+  <rect class="box" x="275" y="120" width="70" height="44" rx="8"/>
+  <text x="310" y="147" text-anchor="middle">brick</text>
+  <rect class="box" x="60" y="120" width="90" height="44" rx="8"/>
+  <text x="105" y="147" text-anchor="middle">foliage</text>
+  <rect class="box" x="440" y="120" width="100" height="44" rx="8"/>
+  <text x="490" y="147" text-anchor="middle">lock gate</text>
+</svg>
+
+<h2>Make holders</h2>
+<p>A holder is an ordinary bucket. Optionally give it a <strong>kind</strong>, which the desktop app uses to lay out the map (disciplines as columns, places as rows):</p>
+<pre><code>buckets create texturing --kind discipline
+buckets create "Lock 12" --kind place</code></pre>
+
+<h2>Put buckets in them</h2>
+<p>When you create a bucket, say where it belongs with <code>--in</code>. Repeat it for several holders:</p>
+<pre><code>buckets create brick --in texturing --in "Lock 12"</code></pre>
+<p>Or add existing buckets later:</p>
+<pre><code>buckets holder add texturing brick foliage
+<span class="o">Put in texturing: brick, foliage</span>
+buckets holder remove texturing foliage</code></pre>
+<p>Holders can hold holders: <code>buckets holder add "Act 1" "Lock 12" "Island Market"</code>.</p>
+
+<h2>Change a kind</h2>
+<pre><code>buckets holder kind "Lock 12" place
+buckets holder kind "Lock 12" none     <span class="c"># clear it</span></code></pre>
+
+<h2>See the groups</h2>
+<pre><code>buckets holder list
+<span class="o">concept
+  in      boats
+modelling
+  in      boats
+boats (place)
+  holds   narrowboat, concept, modelling
+narrowboat
+  in      boats</span></code></pre>
+
+<div class="note"><p>Holders are a grouping on top of the folders. They don't move or copy any files: <code>brick</code> stays in its own folder, wherever it was created.</p></div>
+
+<p>In the desktop app, holders are drawn as overlapping regions on the map, and <strong>Group by</strong> shows each bucket once, under one holder of the kind you pick.</p>
+    <div class="next"><a href="quickstart-expectation.html">← 3. Your first expectation</a><a href="everyday.html">Undo, locks and sharing →</a></div>
+    <footer>Buckets 0.4.1 manual. Every command shown here was run against a real repository while writing it.</footer>
+  </main>
+</div>
+</body>
+</html>

@@ -30,7 +30,7 @@ mod tests {
         cmd.current_dir(repo_dir.as_path())
             .arg("status")
             .assert()
-            .stdout(predicate::str::contains("Number of buckets: 1"))
+            .stdout(predicate::str::contains("1 bucket:"))
             .success();
 
         let mut cmd = assert_cmd::Command::cargo_bin("buckets").expect("failed to run command");

@@ -191,7 +191,7 @@ pub fn all() -> Vec<Tool> {
         Tool {
             name: "buckets_status",
             title: "Repository status",
-            description: "Show the repository's buckets and, inside a bucket folder, which files are new, changed or deleted since the last commit.",
+            description: "At the repository root: list the repository's buckets. Inside a bucket folder: which files are new, modified or deleted since the last commit.",
             properties: no_properties,
             required: &[],
             read_only: true,
@@ -211,7 +211,7 @@ pub fn all() -> Vec<Tool> {
         Tool {
             name: "buckets_history",
             title: "Commit history",
-            description: "Show the repository's commit history, newest first, with the bucket each commit belongs to.",
+            description: "Show commit history, newest first. Inside a bucket folder: that bucket's commits. At the repository root: every bucket's commits, with the bucket each belongs to.",
             properties: no_properties,
             required: &[],
             read_only: true,

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Undo, locks and sharing · Buckets manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+  <nav class="side" aria-label="Manual">
+    <a class="brand" href="index.html"><span>●</span> Buckets manual</a>
+    <h4>Start here</h4>
+    <ul>
+      <li><a href="index.html">What Buckets is</a></li>
+    </ul>
+    <h4>Quickstarts</h4>
+    <ul>
+      <li><a href="quickstart-repository.html">1. Set up a repository</a></li>
+      <li><a href="quickstart-bucket.html">2. Create and fill a bucket</a></li>
+      <li><a href="quickstart-expectation.html">3. Your first expectation</a></li>
+    </ul>
+    <h4>Guides</h4>
+    <ul>
+      <li><a href="buckets-in-buckets.html">Buckets in buckets</a></li>
+      <li><a href="everyday.html" aria-current="page">Undo, locks and sharing</a></li>
+      <li><a href="desktop-and-claude.html">Desktop app and Claude</a></li>
+    </ul>
+    <h4>Reference</h4>
+    <ul>
+      <li><a href="commands.html">Command reference</a></li>
+      <li><a href="troubleshooting.html">Troubleshooting</a></li>
+    </ul>
+  </nav>
+  <main>
+<h1>Undo, locks and sharing</h1>
+<p class="lede">Getting old versions back, putting work aside, keeping others off a file while you edit it, and sharing files between machines.</p>
+
+<h2 id="undo">Undo</h2>
+<p>All of these run inside a bucket folder.</p>
+<table>
+  <tr><th>You want to</th><th>Run</th></tr>
+  <tr><td>Throw away your changes to everything since the last commit</td><td><code>buckets rollback</code></td></tr>
+  <tr><td>Throw away your changes to one file or folder</td><td><code>buckets rollback --path textures/brick.png</code></td></tr>
+  <tr><td>Put one file back as it was in the last commit</td><td><code>buckets revert textures/brick.png</code></td></tr>
+  <tr><td>Put one file back as it was in an older commit</td><td><code>buckets revert textures/brick.png --commit &lt;id&gt;</code></td></tr>
+</table>
+<div class="warn"><p>Rollback and revert overwrite the files in your folder. Uncommitted changes they replace are gone. If you might want them later, stash them first.</p></div>
+
+<h3 id="stash">Put work aside with stash</h3>
+<p>A stash saves your uncommitted changes and puts the bucket back to its last commit, so you can try something else and come back.</p>
+<pre><code>buckets stash save -m "try warmer colours"
+<span class="o">Stashed 1 file(s): try warmer colours</span>
+buckets stash list
+<span class="o">stash@{0}  2026-12-06T15:50:39  try warmer colours (1 files)</span>
+buckets stash pop        <span class="c"># bring the newest stash back</span>
+buckets stash drop       <span class="c"># or delete it without applying it</span></code></pre>
+<p><code>buckets stash</code> on its own is the same as <code>buckets stash save</code>. <code>pop</code> refuses when the bucket has uncommitted changes; add <code>--force</code> to apply anyway.</p>
+
+<h2 id="locks">Locks</h2>
+<p>Two people can't both edit a <code>.blend</code>, <code>.uasset</code> or <code>.umap</code> file and combine the results. Lock such a file before you start. While it is locked, nobody else can commit changes to it.</p>
+<pre><code>buckets lock boat_sketch.png
+<span class="o">locked: boat_sketch.png (olivier@monolith)</span>
+buckets locks
+<span class="o">boat_sketch.png  olivier@monolith  (since 2026-12-06 15:50)</span>
+buckets unlock boat_sketch.png</code></pre>
+<p>Locks are held as <code>user@machine</code>, or as the value of <code>BUCKETS_USER</code> when it is set. If someone left for the holidays with a file locked, break the lock with <code>buckets unlock --force &lt;file&gt;</code>. Tell them first.</p>
+
+<h2 id="sharing">Sharing between machines</h2>
+<p>Commits, expectations and locks are in the shared database, so everyone sees them straight away. The file contents travel separately, through a <strong>remote store</strong>: any folder that everyone can reach, such as a NAS mount or a network share.</p>
+<pre><code>buckets remote set /mnt/nas/canalgame-objects   <span class="c"># once per repository copy</span>
+buckets push                                    <span class="c"># send the files of your commits</span>
+buckets pull                                    <span class="c"># bring your folders up to the latest commits</span>
+buckets pull --force                            <span class="c"># also overwrite your uncommitted edits</span></code></pre>
+<p><code>pull</code> fetches only the files the latest commit needs, keeps files that aren't under version control, and never overwrites an uncommitted edit unless you add <code>--force</code>. <code>buckets remote show</code> shows the setting and <code>buckets remote unset</code> removes it. The <code>BUCKETS_REMOTE</code> environment variable overrides it.</p>
+    <div class="next"><a href="buckets-in-buckets.html">← Buckets in buckets</a><a href="desktop-and-claude.html">Desktop app and Claude →</a></div>
+    <footer>Buckets 0.4.1 manual. Every command shown here was run against a real repository while writing it.</footer>
+  </main>
+</div>
+</body>
+</html>

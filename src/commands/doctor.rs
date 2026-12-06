@@ -43,9 +43,7 @@ impl Doctor {
                 Ok(()) => {}
                 Err(e) => {
                     all_passed = false;
-                    if self.args.shared.verbose {
-                        eprintln!("Database test failed: {}", e);
-                    }
+                    println!("❌ Database test failed: {}", e);
                 }
             }
             println!();
@@ -144,6 +142,23 @@ impl Doctor {
                 BucketError::from(format!("Failed to get current directory: {}", e).as_str())
             })?;
 
+            // Repositories made by `buckets init` keep their database in
+            // .buckets/db_config.toml (the password stays outside the repository).
+            if let Some(root) = crate::data::holder::repo_root() {
+                if root.join(".buckets").join("db_config.toml").exists() {
+                    let mut db_config = crate::database::get_database_config(&root)?;
+                    if db_config.tls.is_none() {
+                        if let Ok(global) = GlobalConfig::load() {
+                            db_config.tls = global.tls;
+                        }
+                    }
+                    let shown = format!(
+                        "{}@{}:{}/{}",
+                        db_config.username, db_config.host, db_config.port, db_config.database
+                    );
+                    return Ok((db_config, shown));
+                }
+            }
             match RepositoryConfig::from_file(current_dir) {
                 Ok(config) => {
                     let conn = config.postgresql_connection.ok_or_else(|| {

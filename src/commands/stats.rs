@@ -55,10 +55,11 @@ impl BucketCommand for Stats {
         let buckets = runtime_handle.block_on(self.query_buckets_async())?;
         debug!("Found {} buckets", buckets.len());
 
-        let total_commits = runtime_handle.block_on(self.count_total_commits_async())?;
+        let ids: Vec<uuid::Uuid> = buckets.iter().map(|b| b.id).collect();
+        let total_commits = runtime_handle.block_on(self.count_total_commits_async(&ids))?;
         debug!("Found {} total commits", total_commits);
 
-        let total_files = runtime_handle.block_on(self.count_total_files_async())?;
+        let total_files = runtime_handle.block_on(self.count_total_files_async(&ids))?;
         debug!("Found {} total files", total_files);
 
         let mut bucket_stats = Vec::new();
@@ -114,13 +115,21 @@ impl Stats {
     async fn query_buckets_async(&self) -> Result<Vec<Bucket>, BucketError> {
         let db = get_database().await?;
 
-        let rows = db.query("SELECT id, name, path FROM buckets", &[]).await?;
+        let rows = db
+            .query(
+                "SELECT id, name, path FROM buckets ORDER BY created_at, name",
+                &[],
+            )
+            .await?;
 
         let mut buckets = Vec::new();
         for row in &rows {
             let uuid: uuid::Uuid = row.get(0);
             let name: String = row.get(1);
             let path_str: String = row.get(2);
+            if !crate::data::holder::in_this_repo(&path_str, uuid) {
+                continue;
+            }
 
             buckets.push(Bucket {
                 id: uuid,
@@ -132,19 +141,32 @@ impl Stats {
         Ok(buckets)
     }
 
-    async fn count_total_commits_async(&self) -> Result<usize, BucketError> {
+    /// Commits in these buckets (the repository's own).
+    async fn count_total_commits_async(&self, ids: &[uuid::Uuid]) -> Result<usize, BucketError> {
         let db = get_database().await?;
 
-        let rows = db.query("SELECT COUNT(*) FROM commits", &[]).await?;
+        let ids = ids.to_vec();
+        let rows = db
+            .query(
+                "SELECT COUNT(*) FROM commits WHERE bucket_id = ANY($1)",
+                &[&ids],
+            )
+            .await?;
         let count: i64 = rows[0].get(0);
         Ok(count as usize)
     }
 
-    async fn count_total_files_async(&self) -> Result<usize, BucketError> {
+    /// Distinct file paths committed in these buckets.
+    async fn count_total_files_async(&self, ids: &[uuid::Uuid]) -> Result<usize, BucketError> {
         let db = get_database().await?;
 
+        let ids = ids.to_vec();
         let rows = db
-            .query("SELECT COUNT(DISTINCT file_path) FROM files", &[])
+            .query(
+                "SELECT COUNT(DISTINCT (c.bucket_id, f.file_path)) FROM files f
+                 JOIN commits c ON f.commit_id = c.id WHERE c.bucket_id = ANY($1)",
+                &[&ids],
+            )
             .await?;
         let count: i64 = rows[0].get(0);
         Ok(count as usize)

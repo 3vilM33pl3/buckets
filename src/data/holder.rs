@@ -111,6 +111,13 @@ pub async fn repo_buckets(
         .collect())
 }
 
+/// Whether a bucket row belongs to the repository at the current directory. One
+/// database can serve several repositories; a bucket is this repository's when its
+/// folder here carries its id.
+pub fn in_this_repo(rel: &str, id: Uuid) -> bool {
+    repo_root().is_some_and(|root| is_in_repo(&root, rel, id))
+}
+
 fn is_in_repo(root: &Path, rel: &str, id: Uuid) -> bool {
     read_bucket_info(&root.join(rel))
         .map(|info| info.id == id)

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Troubleshooting · Buckets manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+  <nav class="side" aria-label="Manual">
+    <a class="brand" href="index.html"><span>●</span> Buckets manual</a>
+    <h4>Start here</h4>
+    <ul>
+      <li><a href="index.html">What Buckets is</a></li>
+    </ul>
+    <h4>Quickstarts</h4>
+    <ul>
+      <li><a href="quickstart-repository.html">1. Set up a repository</a></li>
+      <li><a href="quickstart-bucket.html">2. Create and fill a bucket</a></li>
+      <li><a href="quickstart-expectation.html">3. Your first expectation</a></li>
+    </ul>
+    <h4>Guides</h4>
+    <ul>
+      <li><a href="buckets-in-buckets.html">Buckets in buckets</a></li>
+      <li><a href="everyday.html">Undo, locks and sharing</a></li>
+      <li><a href="desktop-and-claude.html">Desktop app and Claude</a></li>
+    </ul>
+    <h4>Reference</h4>
+    <ul>
+      <li><a href="commands.html">Command reference</a></li>
+      <li><a href="troubleshooting.html" aria-current="page">Troubleshooting</a></li>
+    </ul>
+  </nav>
+  <main>
+<h1>Troubleshooting</h1>
+<p class="lede">Common messages and what to do about them.</p>
+
+<p>Start with <code>buckets doctor --use-repo</code> inside the repository. It tests the repository's database connection, its tables, pgvector and the time server, and says which one fails. Add <code>-v</code> to any command for debug logging.</p>
+
+<h2>"Not in a buckets repository"</h2>
+<p>You are outside a repository. <code>cd</code> into the repository's folder (the one with <code>.buckets</code> inside) or one of its buckets.</p>
+
+<h2>"Not in a bucket"</h2>
+<p><code>commit</code>, <code>lock</code>, <code>locks</code>, <code>stash</code>, <code>revert</code> and <code>rollback</code> act on one bucket. Run them inside that bucket's folder.</p>
+
+<h2>Cannot connect to the database</h2>
+<ul>
+  <li>Check that PostgreSQL is running and reachable from your machine.</li>
+  <li>Check the repository's <code>.buckets/db_config.toml</code>: host, port, database and user.</li>
+  <li>Check the password: <code>BUCKETS_DB_PASSWORD</code>, or your <code>~/.buckets_credentials.toml</code>. Running <code>buckets init</code> with <code>--external-password</code> stores it there.</li>
+  <li>For a server that needs certificates, set the TLS paths in <code>buckets setup</code>.</li>
+</ul>
+
+<h2>"vector" extension or permission errors on first use</h2>
+<p>Buckets creates the <code>vector</code> extension the first time. If the database user isn't allowed to, ask an administrator to run <code>CREATE EXTENSION vector;</code> in the database once, or use the <code>pgvector/pgvector</code> Docker image, which has it available.</p>
+
+<h2><code>expect</code> takes a long time the first time</h2>
+<p>It is downloading the 90 MB model it uses to spot similar expectations. That happens once. Use <code>--no-similarity</code> or <code>BUCKETS_NO_EMBEDDINGS=1</code> to skip the check.</p>
+
+<h2>"No expectation matches …"</h2>
+<p>Name the expectation by the start of its id as shown by <code>buckets expectation list</code>, or by its exact, complete description. Parts of the description don't match.</p>
+
+<h2>"… cannot be marked blocked" (or delivered, met, reopened)</h2>
+<p>Steps follow an order. Accept works only on a delivered expectation, reopen only on a delivered or met one, and block not on a met one. Check the current step with <code>buckets expectation list</code>.</p>
+
+<h2><code>commit</code> refuses a file because it is locked</h2>
+<p>Someone else holds the lock. <code>buckets locks</code> shows who. Ask them to unlock it, or, if they are away, break it with <code>buckets unlock --force &lt;file&gt;</code>.</p>
+
+<h2><code>finalize</code> says there is no terminal</h2>
+<p>Without a terminal it can't show its menu. Pass <code>--all</code> or <code>--pebble &lt;id or description&gt;</code>.</p>
+
+<h2><code>pull</code> doesn't overwrite my file</h2>
+<p>That's on purpose: <code>pull</code> never replaces an uncommitted edit. Commit or stash it first, or use <code>buckets pull --force</code> to throw it away.</p>
+
+<h2>A new bucket ended up inside another bucket's folder</h2>
+<p><code>create</code> makes the folder where you run it. Run it from the repository's top folder. To group buckets, use <a href="buckets-in-buckets.html">holders</a> instead of nesting folders.</p>
+    <div class="next"><a href="commands.html">← Command reference</a><span></span></div>
+    <footer>Buckets 0.4.1 manual. Every command shown here was run against a real repository while writing it.</footer>
+  </main>
+</div>
+</body>
+</html>

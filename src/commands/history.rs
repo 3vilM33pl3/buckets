@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 use crate::args::HistoryCommand;
+use crate::data::bucket::BucketTrait;
 use crate::errors::BucketError;
 use crate::postgres_db::get_database;
 use crate::utils::runtime::RuntimeManager;
@@ -57,20 +58,37 @@ pub fn execute(command: HistoryCommand) -> Result<(), BucketError> {
     Ok(())
 }
 
+/// Commits newest first: the current bucket's when run inside a bucket, otherwise
+/// every bucket's in this repository. Other repositories sharing the database are left out.
 async fn fetch_commit_history_async(
     _bucket_dir: &PathBuf,
 ) -> Result<Vec<CommitRecord>, BucketError> {
     let db = get_database().await?;
 
+    let current_bucket = crate::CURRENT_DIR
+        .with(|dir| crate::utils::utils::find_bucket_path(dir))
+        .and_then(|path| crate::data::bucket::Bucket::from_meta_data(&path).ok())
+        .map(|bucket| bucket.id);
+
     let rows = db
         .query(
-            "SELECT c.id, c.message, c.created_at::text, b.name as bucket_name 
-         FROM commits c 
-         JOIN buckets b ON c.bucket_id = b.id 
+            "SELECT c.id, c.message, c.created_at::text, b.name as bucket_name, b.id, b.path
+         FROM commits c
+         JOIN buckets b ON c.bucket_id = b.id
          ORDER BY c.created_at DESC",
             &[],
         )
         .await?;
+    let rows: Vec<_> = rows
+        .into_iter()
+        .filter(|row| {
+            let bucket_id: Uuid = row.get(4);
+            match current_bucket {
+                Some(current) => bucket_id == current,
+                None => crate::data::holder::in_this_repo(&row.get::<_, String>(5), bucket_id),
+            }
+        })
+        .collect();
 
     let mut commits = Vec::new();
 

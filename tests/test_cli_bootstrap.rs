@@ -29,7 +29,7 @@ mod tests {
             .arg("status")
             .assert()
             .success()
-            .stdout(predicate::str::contains("Repository config"));
+            .stdout(predicate::str::contains("1 bucket:"));
 
         // Restore DATABASE_URL to avoid affecting other tests
         restore_database_url(previous_database_url);

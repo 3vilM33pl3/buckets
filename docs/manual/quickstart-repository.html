@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quickstart 1: Set up a repository · Buckets manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+  <nav class="side" aria-label="Manual">
+    <a class="brand" href="index.html"><span>●</span> Buckets manual</a>
+    <h4>Start here</h4>
+    <ul>
+      <li><a href="index.html">What Buckets is</a></li>
+    </ul>
+    <h4>Quickstarts</h4>
+    <ul>
+      <li><a href="quickstart-repository.html" aria-current="page">1. Set up a repository</a></li>
+      <li><a href="quickstart-bucket.html">2. Create and fill a bucket</a></li>
+      <li><a href="quickstart-expectation.html">3. Your first expectation</a></li>
+    </ul>
+    <h4>Guides</h4>
+    <ul>
+      <li><a href="buckets-in-buckets.html">Buckets in buckets</a></li>
+      <li><a href="everyday.html">Undo, locks and sharing</a></li>
+      <li><a href="desktop-and-claude.html">Desktop app and Claude</a></li>
+    </ul>
+    <h4>Reference</h4>
+    <ul>
+      <li><a href="commands.html">Command reference</a></li>
+      <li><a href="troubleshooting.html">Troubleshooting</a></li>
+    </ul>
+  </nav>
+  <main>
+<h1>Quickstart 1: Set up a repository</h1>
+<p class="lede">Install Buckets, give it a database and create the repository your team will work in. This takes about ten minutes.</p>
+
+<div class="step"><div class="n">1</div><div>
+<h3>Install the buckets command</h3>
+<p>Buckets is written in Rust. With <a href="https://rustup.rs">Rust installed</a>, build and install it from the source:</p>
+<pre><code>git clone https://github.com/3vilM33pl3/buckets.git
+cd buckets
+cargo install --path . --locked</code></pre>
+<p>This puts <code>buckets</code> in <code>~/.cargo/bin</code>. Check that it works:</p>
+<pre><code>buckets --version
+<span class="o">buckets 0.4.1</span></code></pre>
+<p>On Debian and Ubuntu you can build a package instead with <code>./build-deb.sh</code> and install it with <code>sudo dpkg -i ../buckets_*.deb</code>.</p>
+</div></div>
+
+<div class="step"><div class="n">2</div><div>
+<h3>Get a PostgreSQL database</h3>
+<p>Buckets keeps commits, expectations and locks in PostgreSQL with the <a href="https://github.com/pgvector/pgvector">pgvector</a> extension, so the whole team shares one view of the project. One database can serve the whole team. If you don't have one yet, Docker gives you one in a minute:</p>
+<pre><code>docker run -d --name buckets-db \
+  -e POSTGRES_USER=buckets -e POSTGRES_PASSWORD=choose-a-password -e POSTGRES_DB=buckets \
+  -p 5432:5432 pgvector/pgvector:pg16</code></pre>
+<div class="note"><p>The first time Buckets connects it creates its tables and the <code>vector</code> extension. The database user needs to be allowed to do that, or an administrator must run <code>CREATE EXTENSION vector;</code> once beforehand.</p></div>
+</div></div>
+
+<div class="step"><div class="n">3</div><div>
+<h3>Create the repository</h3>
+<p>Go to the folder where the project should live and run <code>buckets init</code> with the repository's name and the database details:</p>
+<pre><code>cd ~/Projects
+buckets init canalgame \
+  --external-host localhost \
+  --external-username buckets \
+  --external-password choose-a-password \
+  --external-database buckets
+<span class="o">Bucket repository initialized successfully.</span></code></pre>
+<p>This creates the folder <code>canalgame</code> with a hidden <code>.buckets</code> folder inside:</p>
+<pre><code>canalgame/
+└── .buckets/
+    ├── config            <span class="c"># repository settings</span>
+    └── db_config.toml    <span class="c"># which database to use (no password)</span></code></pre>
+<p>The password is not stored in the repository. It goes into <code>~/.buckets_credentials.toml</code> in your home folder. Other people set their own, or use the <code>BUCKETS_DB_PASSWORD</code> environment variable.</p>
+<p>Instead of the <code>--external-…</code> options you can set <code>DATABASE_URL</code> (for example <code>postgresql://buckets:choose-a-password@localhost:5432/buckets</code>), or save a default connection for every new repository with <code>buckets setup</code>. <code>buckets init</code> uses the options first, then <code>DATABASE_URL</code>, then what <code>buckets setup</code> saved.</p>
+</div></div>
+
+<div class="step"><div class="n">4</div><div>
+<h3>Check that everything works</h3>
+<pre><code>cd canalgame
+buckets doctor --use-repo
+buckets status</code></pre>
+<p><code>doctor</code> tests the database connection, pgvector and the network time server. <code>status</code> should report a repository with no buckets yet. If something is wrong, see <a href="troubleshooting.html">Troubleshooting</a>.</p>
+</div></div>
+
+<div class="step"><div class="n">5</div><div>
+<h3>Let your team join</h3>
+<p>Everyone needs the same project folder, with its <code>.buckets</code> folder, and access to the same database. Copy the repository folder to them, or keep it on a shared drive. To share file contents between machines, set up a remote store, which is any shared folder such as a NAS mount:</p>
+<pre><code>buckets remote set /mnt/nas/canalgame-objects
+buckets push     <span class="c"># send your committed files</span>
+buckets pull     <span class="c"># get everyone else's latest commits</span></code></pre>
+<p>More in <a href="everyday.html#sharing">Undo, locks and sharing</a>.</p>
+</div></div>
+
+<h2>What's next</h2>
+<p>Your repository is empty. In <a href="quickstart-bucket.html">Quickstart 2</a> you make your first bucket and commit files to it.</p>
+    <div class="next"><a href="index.html">← What Buckets is</a><a href="quickstart-bucket.html">2. Create and fill a bucket →</a></div>
+    <footer>Buckets 0.4.1 manual. Every command shown here was run against a real repository while writing it.</footer>
+  </main>
+</div>
+</body>
+</html>

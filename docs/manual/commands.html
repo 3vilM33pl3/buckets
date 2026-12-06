@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Command reference · Buckets manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+  <nav class="side" aria-label="Manual">
+    <a class="brand" href="index.html"><span>●</span> Buckets manual</a>
+    <h4>Start here</h4>
+    <ul>
+      <li><a href="index.html">What Buckets is</a></li>
+    </ul>
+    <h4>Quickstarts</h4>
+    <ul>
+      <li><a href="quickstart-repository.html">1. Set up a repository</a></li>
+      <li><a href="quickstart-bucket.html">2. Create and fill a bucket</a></li>
+      <li><a href="quickstart-expectation.html">3. Your first expectation</a></li>
+    </ul>
+    <h4>Guides</h4>
+    <ul>
+      <li><a href="buckets-in-buckets.html">Buckets in buckets</a></li>
+      <li><a href="everyday.html">Undo, locks and sharing</a></li>
+      <li><a href="desktop-and-claude.html">Desktop app and Claude</a></li>
+    </ul>
+    <h4>Reference</h4>
+    <ul>
+      <li><a href="commands.html" aria-current="page">Command reference</a></li>
+      <li><a href="troubleshooting.html">Troubleshooting</a></li>
+    </ul>
+  </nav>
+  <main>
+<h1>Command reference</h1>
+<p class="lede">Every <code>buckets</code> command, what it does and where to run it. <code>buckets &lt;command&gt; --help</code> always shows the options of the version you have installed.</p>
+
+<p>Every command accepts <code>-v</code> / <code>--verbose</code> for debug logging and <code>--json</code> for machine-readable output. "Bucket folder" means: run it inside the bucket's folder. "Repository" means: anywhere inside the repository.</p>
+
+<h2 id="setup">Setting up</h2>
+<table>
+  <tr><th>Command</th><th>What it does</th><th>Run in</th></tr>
+  <tr><td><code>buckets init &lt;name&gt;</code></td><td>Create a repository folder called <em>name</em> and connect it to the database. Options: <code>--external-host</code>, <code>--external-port</code> (5432), <code>--external-database</code> (buckets), <code>--external-username</code>, <code>--external-password</code>. Without them it uses <code>DATABASE_URL</code>, then what <code>buckets setup</code> saved. The password is kept in <code>~/.buckets_credentials.toml</code>, never in the repository.</td><td>The folder that will contain the repository</td></tr>
+  <tr><td><code>buckets setup</code></td><td>Interactively save a default database connection and time server for new repositories in <code>~/.buckets_config.toml</code>. <code>--test-connection</code> tries the connection afterwards.</td><td>Anywhere</td></tr>
+  <tr><td><code>buckets config list|get|set|unset</code></td><td>Read and change settings. <code>--global</code> for <code>~/.buckets_config.toml</code>, <code>--local</code> for the repository's; <code>list --effective</code> shows the merged values.</td><td>Anywhere</td></tr>
+  <tr><td><code>buckets doctor</code></td><td>Test the database connection, tables, pgvector and the time server. <code>--use-repo</code> tests the repository's own database settings instead of the global ones; <code>--skip-database</code>, <code>--skip-ntp</code> skip a test.</td><td>Anywhere (repository for <code>--use-repo</code>)</td></tr>
+  <tr><td><code>buckets schema</code></td><td>Print the database schema.</td><td>Anywhere</td></tr>
+  <tr><td><code>buckets completions &lt;shell&gt;</code></td><td>Shell completions for bash, zsh, fish, powershell or elvish. <code>--install</code> puts them in the usual place; <code>-o FILE</code> writes them to a file.</td><td>Anywhere</td></tr>
+</table>
+
+<h2 id="buckets">Buckets and files</h2>
+<table>
+  <tr><th>Command</th><th>What it does</th><th>Run in</th></tr>
+  <tr><td><code>buckets create &lt;name&gt;</code></td><td>Make a bucket. <code>--in HOLDER</code> (repeatable) puts it in holding buckets; <code>--kind KIND</code> says what kind of grouping it is (discipline, place, …).</td><td>Repository top folder</td></tr>
+  <tr><td><code>buckets list</code></td><td>List the repository's buckets with their ids and folders.</td><td>Repository</td></tr>
+  <tr><td><code>buckets status</code></td><td>In a bucket: files that are new, modified, deleted or committed. At the top: the repository's buckets.</td><td>Bucket folder or repository</td></tr>
+  <tr><td><code>buckets commit "&lt;message&gt;"</code></td><td>Save a version of every file in the bucket. Refuses changes to files someone else has locked.</td><td>Bucket folder</td></tr>
+  <tr><td><code>buckets history</code></td><td>Commits, newest first. In a bucket: that bucket's. At the top: every bucket's in the repository.</td><td>Bucket folder or repository</td></tr>
+  <tr><td><code>buckets stats</code></td><td>Number of buckets, commits and files, overall and per bucket.</td><td>Repository</td></tr>
+  <tr><td><code>buckets revert [file]</code></td><td>Restore a file (or every file) from the latest commit, or from <code>--commit ID</code>. Overwrites the working copy.</td><td>Bucket folder</td></tr>
+  <tr><td><code>buckets rollback</code></td><td>Discard every uncommitted change, or only those under <code>--path PATH</code>.</td><td>Bucket folder</td></tr>
+  <tr><td><code>buckets stash [save|pop|list|drop]</code></td><td>Set uncommitted changes aside (<code>save -m "…"</code>, the default), bring the newest back (<code>pop</code>, <code>--force</code> over local changes), list them, or delete the newest.</td><td>Bucket folder</td></tr>
+</table>
+
+<h2 id="locks">Locks</h2>
+<table>
+  <tr><th>Command</th><th>What it does</th><th>Run in</th></tr>
+  <tr><td><code>buckets lock &lt;files…&gt;</code></td><td>Lock files so only you can commit changes to them. The owner is <code>BUCKETS_USER</code> or <code>user@machine</code>.</td><td>Bucket folder</td></tr>
+  <tr><td><code>buckets unlock &lt;files…&gt;</code></td><td>Release your locks. <code>--force</code> breaks someone else's.</td><td>Bucket folder</td></tr>
+  <tr><td><code>buckets locks</code></td><td>List the bucket's locked files, who holds them and since when.</td><td>Bucket folder</td></tr>
+</table>
+
+<h2 id="expectations">Expectations and pebbles</h2>
+<p>An expectation can be named by the start of its id (as shown by <code>expectation list</code>) or by its exact description.</p>
+<table>
+  <tr><th>Command</th><th>What it does</th><th>Run in</th></tr>
+  <tr><td><code>buckets expect "&lt;what&gt;"</code></td><td>Record an expectation in the current bucket, or in <code>--in-bucket NAME</code>. <code>--from NAME</code> says which bucket delivers it; without it, it is the bucket's own goal. <code>--no-similarity</code> skips the duplicate check (and its one-off 90 MB model download).</td><td>Bucket folder, or repository with <code>--in-bucket</code></td></tr>
+  <tr><td><code>buckets expectation list</code></td><td>Every expectation in the repository with its step, or only one bucket's with <code>--bucket NAME</code>. <code>exp</code> is short for <code>expectation</code>.</td><td>Repository</td></tr>
+  <tr><td><code>buckets expectation start &lt;exp&gt;</code></td><td>Mark it in progress.</td><td>Repository</td></tr>
+  <tr><td><code>buckets expectation deliver &lt;exp&gt;</code></td><td>Hand the work over, pinned to the delivering bucket's latest commit. <code>--file PATH</code> (repeatable) names committed files that answer it. Resolves its pebbles. An expectation without <code>--from</code> is met straight away.</td><td>Repository</td></tr>
+  <tr><td><code>buckets expectation accept &lt;exp&gt;</code></td><td>Accept a delivery: the expectation is met.</td><td>Repository</td></tr>
+  <tr><td><code>buckets expectation reopen &lt;exp&gt;</code></td><td>Send a delivery back, or withdraw it: back to in progress, pebbles active again. <code>--note "…"</code> says why.</td><td>Repository</td></tr>
+  <tr><td><code>buckets expectation block &lt;exp&gt; --reason "…"</code></td><td>Mark it blocked, with what is in the way. Not possible once it is met.</td><td>Repository</td></tr>
+  <tr><td><code>buckets check [bucket]</code></td><td>A bucket's expectations with their state, and its burden: the active pebbles it has to deliver.</td><td>Bucket folder, or name the bucket</td></tr>
+  <tr><td><code>buckets finalize [bucket]</code></td><td>Resolve pebbles. Shows a menu in a terminal; otherwise use <code>--all</code> or <code>--pebble ID_OR_DESCRIPTION</code> (repeatable).</td><td>Bucket folder, or name the bucket</td></tr>
+</table>
+
+<h2 id="holders">Buckets in buckets</h2>
+<table>
+  <tr><th>Command</th><th>What it does</th><th>Run in</th></tr>
+  <tr><td><code>buckets holder add &lt;holder&gt; &lt;buckets…&gt;</code></td><td>Put buckets in a holding bucket. A bucket can be in several.</td><td>Repository</td></tr>
+  <tr><td><code>buckets holder remove &lt;holder&gt; &lt;buckets…&gt;</code></td><td>Take them out again.</td><td>Repository</td></tr>
+  <tr><td><code>buckets holder kind &lt;bucket&gt; &lt;kind&gt;</code></td><td>Say what kind of grouping a bucket is; <code>none</code> clears it.</td><td>Repository</td></tr>
+  <tr><td><code>buckets holder list</code></td><td>Every bucket with what it holds and what holds it.</td><td>Repository</td></tr>
+</table>
+
+<h2 id="sharing">Sharing</h2>
+<table>
+  <tr><th>Command</th><th>What it does</th><th>Run in</th></tr>
+  <tr><td><code>buckets remote set &lt;folder&gt;</code></td><td>Use a shared folder (for example a NAS mount) as the remote store. <code>remote show</code> and <code>remote unset</code> show and remove it; <code>BUCKETS_REMOTE</code> overrides it.</td><td>Repository</td></tr>
+  <tr><td><code>buckets push</code></td><td>Copy committed files the remote store doesn't have yet.</td><td>Repository</td></tr>
+  <tr><td><code>buckets pull</code></td><td>Bring the working files up to the latest commit, fetching what's needed from the remote store. <code>--force</code> also overwrites uncommitted edits.</td><td>Repository or bucket folder</td></tr>
+</table>
+
+<h2 id="environment">Environment variables</h2>
+<table>
+  <tr><th>Variable</th><th>Effect</th></tr>
+  <tr><td><code>DATABASE_URL</code></td><td>Database connection, for example <code>postgresql://user:pass@host:5432/buckets</code>.</td></tr>
+  <tr><td><code>BUCKETS_DB_PASSWORD</code></td><td>Database password, instead of <code>~/.buckets_credentials.toml</code>.</td></tr>
+  <tr><td><code>BUCKETS_CREDENTIALS_FILE</code></td><td>Where passwords are kept (default <code>~/.buckets_credentials.toml</code>).</td></tr>
+  <tr><td><code>BUCKETS_USER</code></td><td>The name locks and deliveries are recorded under (default <code>user@machine</code>).</td></tr>
+  <tr><td><code>BUCKETS_REMOTE</code></td><td>Remote store folder, overriding <code>buckets remote set</code>.</td></tr>
+  <tr><td><code>BUCKETS_NO_EMBEDDINGS</code></td><td>Set to <code>1</code> to skip the duplicate check in <code>expect</code>.</td></tr>
+</table>
+
+<h2 id="files">Files Buckets keeps</h2>
+<table>
+  <tr><th>Where</th><th>What</th></tr>
+  <tr><td><code>.buckets/config</code></td><td>Repository settings.</td></tr>
+  <tr><td><code>.buckets/db_config.toml</code></td><td>Which database the repository uses (no password).</td></tr>
+  <tr><td><code>.buckets/objects/</code></td><td>Compressed file contents, stored once per distinct file.</td></tr>
+  <tr><td><code>.buckets/remote.toml</code></td><td>The remote store setting.</td></tr>
+  <tr><td><code>&lt;bucket&gt;/.b/info</code></td><td>The bucket's name and id.</td></tr>
+  <tr><td><code>&lt;bucket&gt;/.b/stash.json</code></td><td>The bucket's stashes.</td></tr>
+  <tr><td><code>~/.buckets_config.toml</code></td><td>Your global settings from <code>buckets setup</code>.</td></tr>
+  <tr><td><code>~/.buckets_credentials.toml</code></td><td>Your database passwords.</td></tr>
+</table>
+    <div class="next"><a href="desktop-and-claude.html">← Desktop app and Claude</a><a href="troubleshooting.html">Troubleshooting →</a></div>
+    <footer>Buckets 0.4.1 manual. Every command shown here was run against a real repository while writing it.</footer>
+  </main>
+</div>
+</body>
+</html>

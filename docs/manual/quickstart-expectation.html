@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quickstart 3: Your first expectation · Buckets manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+  <nav class="side" aria-label="Manual">
+    <a class="brand" href="index.html"><span>●</span> Buckets manual</a>
+    <h4>Start here</h4>
+    <ul>
+      <li><a href="index.html">What Buckets is</a></li>
+    </ul>
+    <h4>Quickstarts</h4>
+    <ul>
+      <li><a href="quickstart-repository.html">1. Set up a repository</a></li>
+      <li><a href="quickstart-bucket.html">2. Create and fill a bucket</a></li>
+      <li><a href="quickstart-expectation.html" aria-current="page">3. Your first expectation</a></li>
+    </ul>
+    <h4>Guides</h4>
+    <ul>
+      <li><a href="buckets-in-buckets.html">Buckets in buckets</a></li>
+      <li><a href="everyday.html">Undo, locks and sharing</a></li>
+      <li><a href="desktop-and-claude.html">Desktop app and Claude</a></li>
+    </ul>
+    <h4>Reference</h4>
+    <ul>
+      <li><a href="commands.html">Command reference</a></li>
+      <li><a href="troubleshooting.html">Troubleshooting</a></li>
+    </ul>
+  </nav>
+  <main>
+<h1>Quickstart 3: Your first expectation</h1>
+<p class="lede">The modelling team needs a side view of the narrowboat from concept. You record that, concept does the work and delivers it, and modelling accepts it.</p>
+
+<p>You need two buckets, <code>concept</code> and <code>modelling</code>. If you followed <a href="quickstart-bucket.html">Quickstart 2</a>, make the second one now from the repository's top folder:</p>
+<pre><code>buckets create modelling</code></pre>
+
+<p>Here is the whole journey. Each step below is one command.</p>
+<div class="flow">
+  <span class="pill asked">asked</span><span class="arrow">→</span>
+  <span class="pill working">in progress</span><span class="arrow">→</span>
+  <span class="pill delivered">delivered</span><span class="arrow">→</span>
+  <span class="pill met">met</span>
+</div>
+
+<div class="step"><div class="n">1</div><div>
+<h3>Ask for the work (modelling)</h3>
+<p>Go into the bucket that needs the work and say what it needs and from whom:</p>
+<pre><code>cd modelling
+buckets expect "Side view of the narrowboat, with cabin windows" --from concept
+<span class="o">Expectation recorded.</span></code></pre>
+<p>You can do the same from anywhere in the repository by naming the asking bucket: <code>--in-bucket modelling</code>.</p>
+<p>The first time, Buckets checks whether something similar has been asked already. That check downloads a 90 MB language model once. Add <code>--no-similarity</code> to skip it.</p>
+</div></div>
+
+<div class="step"><div class="n">2</div><div>
+<h3>See it</h3>
+<pre><code>buckets expectation list
+<span class="o">9162c6a0  [asked] Side view of the narrowboat, with cabin windows  concept -> modelling</span></code></pre>
+<p>The first column is the expectation's id. In the commands below you can name an expectation by the start of its id (<code>9162</code>) or by its exact description.</p>
+<p>Concept now has a <strong>pebble</strong>: an item on its to-do list. <code>check</code> in the concept folder shows it as "burden":</p>
+<pre><code>cd ../concept
+buckets check
+<span class="o">Expectations (Defined by this bucket):
+  (None)
+
+Burden (Active Pebbles in this bucket):
+  - Side view of the narrowboat, with cabin windows (Origin: modelling)</span></code></pre>
+</div></div>
+
+<div class="step"><div class="n">3</div><div>
+<h3>Start the work (concept)</h3>
+<pre><code>buckets expectation start 9162
+<span class="o">Side view of the narrowboat, with cabin windows is now in progress</span></code></pre>
+<p>Everyone looking at the map in the desktop app now sees that concept is on it.</p>
+</div></div>
+
+<div class="step"><div class="n">4</div><div>
+<h3>Commit the work and deliver it (concept)</h3>
+<p>Draw the side view, save it into the concept folder and commit it. Then deliver, naming the files that answer the request. They must be in the latest commit.</p>
+<pre><code>buckets commit "Side view"
+buckets expectation deliver 9162 --file boat_side.png
+<span class="o">Side view of the narrowboat, with cabin windows is now delivered
+It is met once someone in modelling accepts it.</span></code></pre>
+<p>The delivery is pinned to concept's latest commit, so later changes to <code>boat_side.png</code> don't silently change what was handed over. Delivering also resolves concept's pebble.</p>
+</div></div>
+
+<div class="step"><div class="n">5</div><div>
+<h3>Accept it, or send it back (modelling)</h3>
+<p>Modelling looks at the delivery (the desktop app shows the delivered files as thumbnails) and accepts it:</p>
+<pre><code>cd ../modelling
+buckets expectation accept 9162
+<span class="o">Side view of the narrowboat, with cabin windows is now met</span></code></pre>
+<p>If it isn't right, send it back with a note instead. It goes back to in progress and concept's pebble becomes active again:</p>
+<pre><code>buckets expectation reopen 9162 --note "Cabin windows are missing"</code></pre>
+</div></div>
+
+<div class="step"><div class="n">6</div><div>
+<h3>Check where things stand</h3>
+<pre><code>buckets check
+<span class="o">Expectations (Defined by this bucket):
+  [met] Side view of the narrowboat, with cabin windows from concept
+
+Burden (Active Pebbles in this bucket):
+  (None)</span></code></pre>
+</div></div>
+
+<h2>When something is in the way</h2>
+<p>Mark an expectation as blocked, with the reason. The desktop map shows blocked work in red with the reason, so leads can see it at once:</p>
+<pre><code>buckets expectation block 9162 --reason "Waiting for the hull measurements"</code></pre>
+<p>Start it again with <code>buckets expectation start</code> once the way is clear. An expectation that is already met can't be blocked; reopen it first.</p>
+
+<h2>Expectations on your own bucket</h2>
+<p>Leave out <code>--from</code> to record a goal for the bucket itself, such as <code>buckets expect "Has a mood board"</code>. When you deliver it, it is met straight away, because nobody else needs to accept it.</p>
+
+<h2>Pebbles by hand</h2>
+<p><code>buckets finalize</code> resolves pebbles directly, for example to clear old requests. In a terminal it shows a menu; otherwise name them:</p>
+<pre><code>buckets finalize --pebble "Hull texture, 2k"
+buckets finalize --all</code></pre>
+
+<h2>What's next</h2>
+<ul>
+  <li>Group buckets by discipline and place: <a href="buckets-in-buckets.html">Buckets in buckets</a>.</li>
+  <li>See every expectation in the repository as a map: <a href="desktop-and-claude.html">Desktop app and Claude</a>.</li>
+</ul>
+    <div class="next"><a href="quickstart-bucket.html">← 2. Create and fill a bucket</a><a href="buckets-in-buckets.html">Buckets in buckets →</a></div>
+    <footer>Buckets 0.4.1 manual. Every command shown here was run against a real repository while writing it.</footer>
+  </main>
+</div>
+</body>
+</html>

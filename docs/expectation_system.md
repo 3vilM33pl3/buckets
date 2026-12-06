@@ -1,5 +1,8 @@
 # Expectation system
 
+> Early design note. For how expectations, steps and pebbles work today, see the
+> manual: [Your first expectation](manual/quickstart-expectation.html).
+
 ## Expanded Explanation of the Expectation System
 
 ### What Expectations Are

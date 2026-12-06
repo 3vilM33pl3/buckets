@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quickstart 2: Create and fill a bucket · Buckets manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+  <nav class="side" aria-label="Manual">
+    <a class="brand" href="index.html"><span>●</span> Buckets manual</a>
+    <h4>Start here</h4>
+    <ul>
+      <li><a href="index.html">What Buckets is</a></li>
+    </ul>
+    <h4>Quickstarts</h4>
+    <ul>
+      <li><a href="quickstart-repository.html">1. Set up a repository</a></li>
+      <li><a href="quickstart-bucket.html" aria-current="page">2. Create and fill a bucket</a></li>
+      <li><a href="quickstart-expectation.html">3. Your first expectation</a></li>
+    </ul>
+    <h4>Guides</h4>
+    <ul>
+      <li><a href="buckets-in-buckets.html">Buckets in buckets</a></li>
+      <li><a href="everyday.html">Undo, locks and sharing</a></li>
+      <li><a href="desktop-and-claude.html">Desktop app and Claude</a></li>
+    </ul>
+    <h4>Reference</h4>
+    <ul>
+      <li><a href="commands.html">Command reference</a></li>
+      <li><a href="troubleshooting.html">Troubleshooting</a></li>
+    </ul>
+  </nav>
+  <main>
+<h1>Quickstart 2: Create and fill a bucket</h1>
+<p class="lede">Make a bucket, put files in it, save a version and look back at what changed. You need a repository from <a href="quickstart-repository.html">Quickstart 1</a>.</p>
+
+<div class="step"><div class="n">1</div><div>
+<h3>Create a bucket</h3>
+<p>Run <code>buckets create</code> from the repository's top folder. Here we make a bucket for concept art:</p>
+<pre><code>cd ~/Projects/canalgame
+buckets create concept</code></pre>
+<p>This makes a folder called <code>concept</code> with a hidden <code>.b</code> folder inside that holds the bucket's name and id. Names may contain spaces (<code>buckets create "sound fx"</code>), as long as you put quotes around them.</p>
+<div class="note"><p>Run <code>create</code> from the top folder. Run from inside another bucket, it makes the new bucket's folder inside that bucket. To group buckets without nesting folders, use <a href="buckets-in-buckets.html">holders</a>.</p></div>
+</div></div>
+
+<div class="step"><div class="n">2</div><div>
+<h3>Put files in it</h3>
+<p>A bucket is an ordinary folder. Save files into it from Photoshop, Krita, Blender or anything else, or copy them in. Subfolders are fine.</p>
+<pre><code>concept/
+├── boat_sketch.png
+└── refs/
+    └── mood.jpg</code></pre>
+</div></div>
+
+<div class="step"><div class="n">3</div><div>
+<h3>See what changed</h3>
+<p>Inside the bucket folder, <code>status</code> lists the files that are new, modified or deleted since the last commit:</p>
+<pre><code>cd concept
+buckets status
+<span class="o">new:    boat_sketch.png
+new:    refs/mood.jpg</span></code></pre>
+<p>Run in the repository's top folder, <code>status</code> lists the buckets instead.</p>
+</div></div>
+
+<div class="step"><div class="n">4</div><div>
+<h3>Commit</h3>
+<p>A commit saves a version of every file in the bucket. Give it a message that says what changed, so you and others can find it later:</p>
+<pre><code>buckets commit "First boat sketches"
+<span class="o">Committed 1310dc4f-… (2 new, 0 modified, 0 deleted; 2 files in bucket)
+  new:      boat_sketch.png
+  new:      refs/mood.jpg</span></code></pre>
+<p>Change a file and commit again. Only what changed is stored again, and identical files are stored once.</p>
+<pre><code>buckets status
+<span class="o">modified:    boat_sketch.png</span>
+buckets commit "Cleaner lines on the boat"</code></pre>
+</div></div>
+
+<div class="step"><div class="n">5</div><div>
+<h3>Look back</h3>
+<p><code>history</code> inside a bucket shows its commits, newest first. In the repository's top folder it shows every bucket's commits.</p>
+<pre><code>buckets history
+<span class="o">Commit History:
+----------------------------------------
+Commit ID: 693ecbe7-ac37-4b2f-8577-e7a170ca3bea
+Message: Cleaner lines on the boat
+Created At: 2026-12-06 15:50:26
+Bucket: concept
+----------------------------------------
+Commit ID: 1310dc4f-2a9d-4865-b746-ae9e82cb0d2b
+Message: First boat sketches
+…</span></code></pre>
+<p>To get an older version of a file back, use its commit id:</p>
+<pre><code>buckets revert boat_sketch.png --commit 1310dc4f-2a9d-4865-b746-ae9e82cb0d2b</code></pre>
+<p>The desktop app shows the same history with pictures and a visual diff between versions. See <a href="desktop-and-claude.html">Desktop app and Claude</a>.</p>
+</div></div>
+
+<div class="step"><div class="n">6</div><div>
+<h3>See all buckets</h3>
+<pre><code>cd ..
+buckets list
+<span class="o">Buckets:
+  concept - eeee1cf3-99bd-4d05-9de2-6cfd76351ece (concept)
+  modelling - bda8ccd1-efed-4b7d-aa06-47a8afd7643d (modelling)</span></code></pre>
+</div></div>
+
+<h2>Good habits</h2>
+<ul>
+  <li><strong>One bucket per piece of work that changes hands.</strong> If someone else will ask for it or check it, it deserves its own bucket.</li>
+  <li><strong>Commit when something is worth going back to</strong>, not only at the end of the day.</li>
+  <li><strong>Lock files that cannot be merged</strong> (<code>.blend</code>, <code>.uasset</code>, <code>.umap</code>) before you start editing them: <code>buckets lock scene.blend</code>. See <a href="everyday.html#locks">Locks</a>.</li>
+</ul>
+
+<h2>What's next</h2>
+<p>In <a href="quickstart-expectation.html">Quickstart 3</a> another bucket asks this one for work, and you deliver it.</p>
+    <div class="next"><a href="quickstart-repository.html">← 1. Set up a repository</a><a href="quickstart-expectation.html">3. Your first expectation →</a></div>
+    <footer>Buckets 0.4.1 manual. Every command shown here was run against a real repository while writing it.</footer>
+  </main>
+</div>
+</body>
+</html>

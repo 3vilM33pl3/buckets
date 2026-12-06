@@ -89,13 +89,21 @@ impl List {
     async fn query_buckets_async(&self) -> Result<Vec<Bucket>, BucketError> {
         let db = get_database().await?;
 
-        let rows = db.query("SELECT id, name, path FROM buckets", &[]).await?;
+        let rows = db
+            .query(
+                "SELECT id, name, path FROM buckets ORDER BY created_at, name",
+                &[],
+            )
+            .await?;
 
         let mut buckets = Vec::new();
         for row in &rows {
             let uuid: Uuid = row.get(0);
             let name: String = row.get(1);
             let path_str: String = row.get(2);
+            if !crate::data::holder::in_this_repo(&path_str, uuid) {
+                continue;
+            }
 
             buckets.push(Bucket {
                 id: uuid,

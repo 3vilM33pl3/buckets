@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What Buckets is · Buckets manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+  <nav class="side" aria-label="Manual">
+    <a class="brand" href="index.html"><span>●</span> Buckets manual</a>
+    <h4>Start here</h4>
+    <ul>
+      <li><a href="index.html" aria-current="page">What Buckets is</a></li>
+    </ul>
+    <h4>Quickstarts</h4>
+    <ul>
+      <li><a href="quickstart-repository.html">1. Set up a repository</a></li>
+      <li><a href="quickstart-bucket.html">2. Create and fill a bucket</a></li>
+      <li><a href="quickstart-expectation.html">3. Your first expectation</a></li>
+    </ul>
+    <h4>Guides</h4>
+    <ul>
+      <li><a href="buckets-in-buckets.html">Buckets in buckets</a></li>
+      <li><a href="everyday.html">Undo, locks and sharing</a></li>
+      <li><a href="desktop-and-claude.html">Desktop app and Claude</a></li>
+    </ul>
+    <h4>Reference</h4>
+    <ul>
+      <li><a href="commands.html">Command reference</a></li>
+      <li><a href="troubleshooting.html">Troubleshooting</a></li>
+    </ul>
+  </nav>
+  <main>
+<h1>What Buckets is</h1>
+<p class="lede">Buckets keeps versions of game assets and keeps track of who needs what from whom. It is made for artists and leads as much as for programmers.</p>
+
+<p>A game is made in stages. Concept art feeds modelling, modelling feeds texturing, and everything ends up in the engine. Buckets gives each stage, or each piece of work, its own <strong>bucket</strong>. A bucket is a folder whose files are under version control. Between buckets you record <strong>expectations</strong>: "modelling needs a side view of the boat from concept". You can then see at a glance what is asked, what is being worked on, what has been delivered and what is done.</p>
+
+<div class="cards">
+  <a class="card" href="quickstart-repository.html"><strong>1. Set up a repository</strong><span>Install Buckets, point it at a database and make your first repository.</span></a>
+  <a class="card" href="quickstart-bucket.html"><strong>2. Create and fill a bucket</strong><span>Make a bucket, add files, commit them and look back at the history.</span></a>
+  <a class="card" href="quickstart-expectation.html"><strong>3. Your first expectation</strong><span>Ask another bucket for work, deliver it and accept it.</span></a>
+</div>
+
+<h2>The ideas in five minutes</h2>
+
+<h3>Repository</h3>
+<p>A repository is one project, for example your game. On disk it is a folder with a hidden <code>.buckets</code> folder inside. The repository's history (commits, expectations, locks) is kept in a PostgreSQL database, so everyone on the team sees the same picture. File contents are kept in <code>.buckets/objects</code>, compressed and stored once even when many commits use the same file.</p>
+
+<h3>Bucket</h3>
+<p>A bucket is a folder in the repository whose files Buckets keeps versions of. Make one bucket per piece of work that changes hands: <code>concept</code>, <code>modelling</code>, <code>brick</code>, <code>narrowboat</code>. Each bucket has a hidden <code>.b</code> folder with its name and id. You change files in the bucket with any tool you like (Photoshop, Blender, Unreal) and then <strong>commit</strong> to save a version.</p>
+
+<h3>Commit</h3>
+<p>A commit is a saved version of every file in one bucket, with a message such as "Cleaner lines on the boat". You can always see the history and put an old version of a file back.</p>
+
+<h3>Expectation</h3>
+<p>An expectation says that one bucket needs something from another. It is recorded in the bucket that needs the work and points at the bucket that delivers it. It moves through these steps:</p>
+<div class="flow">
+  <span class="pill asked">asked</span><span class="arrow">→</span>
+  <span class="pill working">in progress</span><span class="arrow">→</span>
+  <span class="pill delivered">delivered</span><span class="arrow">→</span>
+  <span class="pill met">met</span>
+  <span class="arrow">&nbsp;&nbsp;or at any point&nbsp;&nbsp;</span><span class="pill blocked">blocked</span>
+</div>
+<p>The bucket that does the work marks it in progress and later delivers it, pinned to a commit and naming the files that answer it. The bucket that asked then accepts it (met) or sends it back (in progress again). The desktop app calls the same steps Asked, Working, Delivered and Accepted.</p>
+
+<svg class="diagram" viewBox="0 0 640 150" role="img" aria-label="Modelling expects a side view from concept. The work flows from concept to modelling.">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor" style="color:var(--muted)"/></marker></defs>
+  <rect class="box" x="20" y="40" width="170" height="70" rx="10"/>
+  <text x="105" y="72" text-anchor="middle" font-weight="600">concept</text>
+  <text x="105" y="94" text-anchor="middle" class="small">delivers the work</text>
+  <rect class="box" x="450" y="40" width="170" height="70" rx="10"/>
+  <text x="535" y="72" text-anchor="middle" font-weight="600">modelling</text>
+  <text x="535" y="94" text-anchor="middle" class="small">asked for it</text>
+  <path class="edge" d="M195,75 L444,75" marker-end="url(#ar)"/>
+  <text x="320" y="62" text-anchor="middle">"Side view of the narrowboat"</text>
+  <text x="320" y="98" text-anchor="middle" class="small">expectation, held by modelling</text>
+</svg>
+
+<h3>Pebble</h3>
+<p>When a bucket is asked for something, a <strong>pebble</strong> lands in it. Pebbles are the bucket's to-do list, which <code>buckets check</code> shows as its "burden". When a new expectation is made, the pebbles already in the asking bucket travel along with it, so work that depends on other work is visible further up the chain. Delivering resolves the pebble; sending a delivery back makes it active again. <code>buckets finalize</code> resolves pebbles by hand.</p>
+
+<h3>Buckets in buckets</h3>
+<p>A bucket can hold other buckets, and one bucket can sit in several holders at once. <code>brick</code> can be in <code>texturing</code> (a discipline) and in <code>Lock 12</code> (a place) at the same time. This is a grouping you add on top. It does not move folders. See <a href="buckets-in-buckets.html">Buckets in buckets</a>.</p>
+
+<h3>Locks</h3>
+<p>Files that cannot be merged, such as <code>.blend</code>, <code>.uasset</code> or <code>.umap</code>, can be locked. While a file is locked, only the person holding the lock can commit changes to it.</p>
+
+<h2>Three ways to use it</h2>
+<table>
+  <tr><th>Tool</th><th>Good for</th></tr>
+  <tr><td>The <code>buckets</code> command</td><td>Everything. Every example in this manual uses it.</td></tr>
+  <tr><td>The desktop app</td><td>Seeing the whole pipeline as a map, comparing textures, committing and locking without a terminal. See <a href="desktop-and-claude.html">Desktop app and Claude</a>.</td></tr>
+  <tr><td>Claude (MCP server)</td><td>Asking in plain words: "what's blocked in canalgame?", "commit the brick bucket".</td></tr>
+</table>
+    <div class="next"><span></span><a href="quickstart-repository.html">1. Set up a repository →</a></div>
+    <footer>Buckets 0.4.1 manual. Every command shown here was run against a real repository while writing it.</footer>
+  </main>
+</div>
+</body>
+</html>

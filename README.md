@@ -43,6 +43,12 @@ Consider creating a 3D model for a game that needs concept art and textures:
 
 Once the concept art is ready and approved, you finalize the bucket. The 3D model bucket automatically receives the latest version of the concept art, satisfying its first expectation.
 
+## Manual
+
+The user manual is in [docs/manual](docs/manual/index.html): what Buckets is, three
+quickstarts (set up a repository, create and fill a bucket, your first expectation),
+guides and a full command reference. Open `docs/manual/index.html` in a browser.
+
 ## Desktop app
 
 `buckets-desktop/` is a desktop app (Tauri) with a pipeline board, visual
@@ -155,14 +161,18 @@ buckets init my_game_assets
 ### Bucket Operations
 
 #### `buckets create <bucket_name>`
-Create a new bucket for content.
+Create a new bucket for content. Run it from the repository's top folder.
+`--in <holder>` (repeatable) puts it in holding buckets, `--kind <kind>` says what
+kind of grouping it is.
 
 ```bash
 buckets create concept_art
+buckets create brick --in texturing --in "Lock 12"
+buckets create texturing --kind discipline
 ```
 
 #### `buckets list`
-List all buckets in the repository.
+List the buckets of this repository (other repositories sharing the database are left out).
 
 ```bash
 buckets list
@@ -178,14 +188,16 @@ buckets commit "Added character concept sketches"
 ```
 
 #### `buckets history`
-Show the commit history for the current bucket.
+Show commits, newest first: the current bucket's inside a bucket folder, every
+bucket's in the repository at its top folder.
 
 ```bash
 buckets history
 ```
 
 #### `buckets status`
-Show which files have changed since the last commit.
+Inside a bucket: which files are new, modified or deleted since the last commit.
+At the repository's top folder: the repository's buckets.
 
 ```bash
 buckets status
@@ -263,17 +275,33 @@ commit needs, keeps untracked files, and never overwrites a local edit without `
 ### Expectations and Workflow
 
 #### `buckets expect`
-Define what this bucket expects from other buckets.
+Record what a bucket expects from another bucket (`--from`), in the current bucket
+or in `--in-bucket`. Without `--from` it is the bucket's own goal.
 
 ```bash
-buckets expect
+cd modelling
+buckets expect "Side view of the narrowboat" --from concept
+buckets expect "Hull texture, 2k" --from texturing --in-bucket modelling --no-similarity
+```
+
+#### `buckets expectation` (alias `exp`)
+Move an expectation through its steps: asked, in progress, delivered, met (or blocked).
+Name it by an id prefix (from `list`) or its exact description.
+
+```bash
+buckets expectation list [--bucket modelling]
+buckets expectation start 9162
+buckets expectation deliver 9162 --file boat_side.png   # pinned to the latest commit
+buckets expectation accept 9162                         # met
+buckets expectation reopen 9162 --note "Cabin windows are missing"
+buckets expectation block 9162 --reason "Waiting for the hull measurements"
 ```
 
 #### `buckets check`
-Verify if all expectations are met.
+Show a bucket's expectations with their state, and its burden (active pebbles).
 
 ```bash
-buckets check
+buckets check [bucket]
 ```
 
 #### `buckets finalize`
@@ -284,6 +312,24 @@ agents pass `--all` or `--pebble <id or description>` (repeatable).
 buckets finalize
 buckets finalize --all
 buckets finalize --pebble "Concept art is approved"
+```
+
+### Buckets in buckets
+A bucket can hold other buckets, and sit in several holders at once (a semilattice,
+not a tree). Holders group buckets without moving folders.
+
+```bash
+buckets holder add texturing brick foliage
+buckets holder remove texturing foliage
+buckets holder kind "Lock 12" place      # "none" clears it
+buckets holder list
+```
+
+### Diagnostics
+
+```bash
+buckets doctor              # global settings: database, pgvector, time server
+buckets doctor --use-repo   # this repository's database settings
 ```
 
 ### Scripting and agents

@@ -185,9 +185,21 @@ impl Status {
                 Err(e) => eprintln!("Error serializing to JSON: {}", e),
             }
         } else {
-            println!("Repository config: {:?}", repo_config);
-            println!("Number of buckets: {:?}", buckets.len());
-            println!("Buckets: {:?}", buckets);
+            match buckets.len() {
+                0 => println!("No buckets yet. Make one with: buckets create <name>"),
+                1 => println!("1 bucket:"),
+                n => println!("{} buckets:", n),
+            }
+            for bucket in &buckets {
+                let path = bucket.relative_bucket_path.display().to_string();
+                if path == bucket.name {
+                    println!("  {}", bucket.name);
+                } else {
+                    println!("  {}  ({})", bucket.name, path);
+                }
+            }
+            println!();
+            println!("Run buckets status inside a bucket folder to see its changed files.");
         }
         Ok(())
     }
@@ -195,13 +207,21 @@ impl Status {
     async fn query_buckets_async(&self) -> Result<Vec<Bucket>, BucketError> {
         let db = crate::postgres_db::get_database().await?;
 
-        let rows = db.query("SELECT id, name, path FROM buckets", &[]).await?;
+        let rows = db
+            .query(
+                "SELECT id, name, path FROM buckets ORDER BY created_at, name",
+                &[],
+            )
+            .await?;
 
         let mut buckets = Vec::new();
         for row in &rows {
             let uuid: uuid::Uuid = row.get(0);
             let name: String = row.get(1);
             let path_str: String = row.get(2);
+            if !crate::data::holder::in_this_repo(&path_str, uuid) {
+                continue;
+            }
 
             buckets.push(Bucket {
                 id: uuid,
