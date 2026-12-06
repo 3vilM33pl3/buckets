@@ -222,3 +222,12 @@ web view and prints `perf:` lines on stdout: time to the first map, time to
 draw each level, and frame times for dragging, Ctrl+wheel zoom and scrolling.
 `cargo run --release --example bench -- <repo>` times the backend calls (open,
 board, files, history).
+
+### Testing the UI
+
+`node --test tests/` (from `buckets-desktop/`, no npm packages) loads `ui/` in
+headless Chromium with a stand-in for the Tauri bridge that answers from
+`tests/fixtures/canalgame.json`, and checks the app is drawn after start, with
+and without `BUCKETS_OPEN`, and when the board fails to load. Set `CHROME=` if
+neither `chromium` nor `google-chrome` is on `PATH`. `tests/e2e.py` drives the
+real app through tauri-driver.

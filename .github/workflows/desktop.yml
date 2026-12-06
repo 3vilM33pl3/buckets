@@ -46,6 +46,11 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
 
+      - name: UI start test (headless Chrome)
+        if: runner.os == 'Linux'
+        working-directory: buckets-desktop
+        run: CHROME="$(command -v google-chrome || command -v chromium)" node --test tests/
+
       - name: Bundle
         if: github.event_name != 'pull_request'
         run: |

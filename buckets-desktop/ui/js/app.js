@@ -1695,7 +1695,10 @@ setInterval(() => {
   if (b?.error) toast(String(b.error), 'err'); else await loadBoard(b);
   if (prefs.view && prefs.view !== 'bucket') S.view = prefs.view;
   if (S.status.open) { await openFromHint(S.status.open); return; }
-  if (S.view === 'map' && repoPrefs().level === 'files') await loadFilesNeeds();
+  if (S.view === 'map' && repoPrefs().level === 'files') await loadFilesNeeds().catch((e) => toast(String(e), 'err'));
+  // The one draw. Without it the window stays on its background colour: the
+  // quiet 20 s refresh skips drawing when the board has not changed.
+  render();
 })();
 
 /** BUCKETS_OPEN="view=map,level=files,lens=discipline,select=brick" or

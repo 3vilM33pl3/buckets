@@ -1,0 +1,855 @@
+{
+ "board": {
+  "buckets": [
+   {
+    "changes": {
+     "added": 0,
+     "deleted": 0,
+     "modified": 1
+    },
+    "commitCount": 1,
+    "fileCount": 4,
+    "id": "e9b96ad1-8eac-4061-8746-16e0a488a7a3",
+    "kind": null,
+    "lastCommit": {
+     "added": 0,
+     "bucketId": "e9b96ad1-8eac-4061-8746-16e0a488a7a3",
+     "createdAt": "2026-11-30T12:45:24.304040+00:00",
+     "deleted": 0,
+     "files": 0,
+     "id": "4b70d2e1-8b43-4858-8acb-0d1ca08e9237",
+     "message": "Island Market mood paintings",
+     "modified": 0
+    },
+    "name": "concept",
+    "path": "concept",
+    "scanError": null
+   },
+   {
+    "changes": {
+     "added": 0,
+     "deleted": 0,
+     "modified": 0
+    },
+    "commitCount": 1,
+    "fileCount": 4,
+    "id": "aae81680-dc9a-48c5-ae37-e7ffb66e4dee",
+    "kind": null,
+    "lastCommit": {
+     "added": 0,
+     "bucketId": "aae81680-dc9a-48c5-ae37-e7ffb66e4dee",
+     "createdAt": "2026-11-30T12:45:25.034428+00:00",
+     "deleted": 0,
+     "files": 0,
+     "id": "d83db8ca-285a-4e77-89c4-1ae34db15ddb",
+     "message": "Import first props",
+     "modified": 0
+    },
+    "name": "engine",
+    "path": "engine",
+    "scanError": null
+   },
+   {
+    "changes": {
+     "added": 0,
+     "deleted": 0,
+     "modified": 0
+    },
+    "commitCount": 1,
+    "fileCount": 1,
+    "id": "2b33aef8-a917-46d3-8b8a-47a09d5acb85",
+    "kind": "discipline",
+    "lastCommit": {
+     "added": 0,
+     "bucketId": "2b33aef8-a917-46d3-8b8a-47a09d5acb85",
+     "createdAt": "2026-11-30T12:45:24.325419+00:00",
+     "deleted": 0,
+     "files": 0,
+     "id": "980474c0-77a2-4b21-9ddd-a35b21ea6ad7",
+     "message": "Texel density guide",
+     "modified": 0
+    },
+    "name": "texturing",
+    "path": "texturing",
+    "scanError": null
+   },
+   {
+    "changes": {
+     "added": 0,
+     "deleted": 0,
+     "modified": 0
+    },
+    "commitCount": 1,
+    "fileCount": 1,
+    "id": "66186c75-4599-4fcf-8c13-329f11ab621a",
+    "kind": "discipline",
+    "lastCommit": {
+     "added": 0,
+     "bucketId": "66186c75-4599-4fcf-8c13-329f11ab621a",
+     "createdAt": "2026-11-30T12:45:24.346754+00:00",
+     "deleted": 0,
+     "files": 0,
+     "id": "b957c3f9-dc70-4503-bcf6-c47791bc864e",
+     "message": "Naming conventions",
+     "modified": 0
+    },
+    "name": "modelling",
+    "path": "modelling",
+    "scanError": null
+   },
+   {
+    "changes": {
+     "added": 0,
+     "deleted": 0,
+     "modified": 0
+    },
+    "commitCount": 1,
+    "fileCount": 1,
+    "id": "ee065bea-7d5f-4707-8b3a-e962ad9da13b",
+    "kind": "place",
+    "lastCommit": {
+     "added": 0,
+     "bucketId": "ee065bea-7d5f-4707-8b3a-e962ad9da13b",
+     "createdAt": "2026-11-30T12:45:24.366458+00:00",
+     "deleted": 0,
+     "files": 0,
+     "id": "369e7d67-0733-4074-94c2-8e8473841964",
+     "message": "Act 1 beat sheet",
+     "modified": 0
+    },
+    "name": "Act 1",
+    "path": "Act 1",
+    "scanError": null
+   },
+   {
+    "changes": {
+     "added": 0,
+     "deleted": 0,
+     "modified": 0
+    },
+    "commitCount": 1,
+    "fileCount": 1,
+    "id": "294eae70-5d0e-4a4b-a965-c13e1a423c5e",
+    "kind": "place",
+    "lastCommit": {
+     "added": 0,
+     "bucketId": "294eae70-5d0e-4a4b-a965-c13e1a423c5e",
+     "createdAt": "2026-11-30T12:45:24.393090+00:00",
+     "deleted": 0,
+     "files": 0,
+     "id": "01c2a85e-1eb8-428a-a8ab-c290b92b4f6f",
+     "message": "Market layout",
+     "modified": 0
+    },
+    "name": "Island Market",
+    "path": "Island Market",
+    "scanError": null
+   },
+   {
+    "changes": {
+     "added": 0,
+     "deleted": 0,
+     "modified": 0
+    },
+    "commitCount": 1,
+    "fileCount": 1,
+    "id": "b433e501-1171-4b47-82ca-c83bf7a2535c",
+    "kind": "place",
+    "lastCommit": {
+     "added": 0,
+     "bucketId": "b433e501-1171-4b47-82ca-c83bf7a2535c",
+     "createdAt": "2026-11-30T12:45:24.419562+00:00",
+     "deleted": 0,
+     "files": 0,
+     "id": "3ead3d82-ff9d-49f7-bd1d-0d1620c872d3",
+     "message": "Lock 12 blockout",
+     "modified": 0
+    },
+    "name": "Lock 12",
+    "path": "Lock 12",
+    "scanError": null
+   },
+   {
+    "changes": {
+     "added": 1,
+     "deleted": 0,
+     "modified": 1
+    },
+    "commitCount": 2,
+    "fileCount": 4,
+    "id": "a273a08a-5377-41d4-9187-505b38dd48c6",
+    "kind": null,
+    "lastCommit": {
+     "added": 0,
+     "bucketId": "a273a08a-5377-41d4-9187-505b38dd48c6",
+     "createdAt": "2026-11-30T12:45:24.604196+00:00",
+     "deleted": 0,
+     "files": 0,
+     "id": "22ea9a2b-a71a-41ec-a747-45210ea891cf",
+     "message": "Warmer brick, wider mortar",
+     "modified": 0
+    },
+    "name": "brick",
+    "path": "brick",
+    "scanError": null
+   },
+   {
+    "changes": {
+     "added": 0,
+     "deleted": 0,
+     "modified": 0
+    },
+    "commitCount": 1,
+    "fileCount": 5,
+    "id": "d4a7e099-970c-4cf3-8bb5-2f2edd1ae480",
+    "kind": null,
+    "lastCommit": {
+     "added": 0,
+     "bucketId": "d4a7e099-970c-4cf3-8bb5-2f2edd1ae480",
+     "createdAt": "2026-11-30T12:45:24.669028+00:00",
+     "deleted": 0,
+     "files": 0,
+     "id": "e4d7f5f7-12e0-4546-8af0-ef22fd74f683",
+     "message": "Ivy and fern cards",
+     "modified": 0
+    },
+    "name": "foliage",
+    "path": "foliage",
+    "scanError": null
+   },
+   {
+    "changes": {
+     "added": 0,
+     "deleted": 0,
+     "modified": 0
+    },
+    "commitCount": 1,
+    "fileCount": 4,
+    "id": "bd5629f0-29ea-45e5-9465-dfcfe188668a",
+    "kind": null,
+    "lastCommit": {
+     "added": 0,
+     "bucketId": "bd5629f0-29ea-45e5-9465-dfcfe188668a",
+     "createdAt": "2026-11-30T12:45:24.791929+00:00",
+     "deleted": 0,
+     "files": 0,
+     "id": "fecf24b6-0ba3-4831-bd08-c707bb447479",
+     "message": "Moss decals and atlas",
+     "modified": 0
+    },
+    "name": "moss decals",
+    "path": "moss decals",
+    "scanError": null
+   },
+   {
+    "changes": {
+     "added": 0,
+     "deleted": 0,
+     "modified": 0
+    },
+    "commitCount": 1,
+    "fileCount": 2,
+    "id": "11817006-b31d-4b2f-9580-e3717c86000e",
+    "kind": null,
+    "lastCommit": {
+     "added": 0,
+     "bucketId": "11817006-b31d-4b2f-9580-e3717c86000e",
+     "createdAt": "2026-11-30T12:45:24.840843+00:00",
+     "deleted": 0,
+     "files": 0,
+     "id": "49719c06-3ca8-4d8b-87d7-9012dd89d4f5",
+     "message": "Lantern blockout",
+     "modified": 0
+    },
+    "name": "lanterns",
+    "path": "lanterns",
+    "scanError": null
+   },
+   {
+    "changes": {
+     "added": 0,
+     "deleted": 0,
+     "modified": 1
+    },
+    "commitCount": 1,
+    "fileCount": 3,
+    "id": "816b0577-c457-4137-93df-3e2f942152ed",
+    "kind": null,
+    "lastCommit": {
+     "added": 0,
+     "bucketId": "816b0577-c457-4137-93df-3e2f942152ed",
+     "createdAt": "2026-11-30T12:45:24.892053+00:00",
+     "deleted": 0,
+     "files": 0,
+     "id": "b82edd29-ab7d-4ec1-9545-3a2ed4acfe80",
+     "message": "Two stall variants",
+     "modified": 0
+    },
+    "name": "market stalls",
+    "path": "market stalls",
+    "scanError": null
+   },
+   {
+    "changes": {
+     "added": 0,
+     "deleted": 0,
+     "modified": 0
+    },
+    "commitCount": 1,
+    "fileCount": 3,
+    "id": "3208a6da-bbe2-41f0-a3cc-05139dc8737e",
+    "kind": null,
+    "lastCommit": {
+     "added": 0,
+     "bucketId": "3208a6da-bbe2-41f0-a3cc-05139dc8737e",
+     "createdAt": "2026-11-30T12:45:24.928876+00:00",
+     "deleted": 0,
+     "files": 0,
+     "id": "693082a7-2e4b-49fb-939a-6a63617bc871",
+     "message": "Lock gate blockout",
+     "modified": 0
+    },
+    "name": "lock gate",
+    "path": "lock gate",
+    "scanError": null
+   },
+   {
+    "changes": {
+     "added": 0,
+     "deleted": 0,
+     "modified": 0
+    },
+    "commitCount": 1,
+    "fileCount": 6,
+    "id": "1a9bfc79-c795-4ddc-940c-5a0ad8bb2e2b",
+    "kind": null,
+    "lastCommit": {
+     "added": 0,
+     "bucketId": "1a9bfc79-c795-4ddc-940c-5a0ad8bb2e2b",
+     "createdAt": "2026-11-30T12:45:24.975779+00:00",
+     "deleted": 0,
+     "files": 0,
+     "id": "09a9af9b-fec9-4d71-98c1-a48037d6ac88",
+     "message": "Narrowboat with hull LODs",
+     "modified": 0
+    },
+    "name": "boats",
+    "path": "boats",
+    "scanError": null
+   }
+  ],
+  "expectations": [
+   {
+    "acceptedBy": null,
+    "bucketId": "aae81680-dc9a-48c5-ae37-e7ffb66e4dee",
+    "createdAt": "2026-11-30T12:45:25.054876+00:00",
+    "createdBy": "sam",
+    "delivered": true,
+    "deliveredAt": "2026-11-30T12:45:25.379212+00:00",
+    "deliveredBy": "mara",
+    "deliveredCommitId": "22ea9a2b-a71a-41ec-a747-45210ea891cf",
+    "deliveredFiles": [
+     "T_Brick_BaseColor.png",
+     "T_Brick_Normal.png",
+     "T_Brick_Dark_BaseColor.png"
+    ],
+    "description": "Brick set tiling at 2 m, with a dark variant",
+    "fromBucketId": "a273a08a-5377-41d4-9187-505b38dd48c6",
+    "id": "403970b4-c140-4fa6-bbc1-3a6572c806da",
+    "note": null,
+    "status": "delivered",
+    "updatedAt": "2026-11-30T12:45:25.379212+00:00"
+   },
+   {
+    "acceptedBy": null,
+    "bucketId": "816b0577-c457-4137-93df-3e2f942152ed",
+    "createdAt": "2026-11-30T12:45:25.075910+00:00",
+    "createdBy": "sam",
+    "delivered": false,
+    "deliveredAt": null,
+    "deliveredBy": null,
+    "deliveredCommitId": null,
+    "deliveredFiles": [],
+    "description": "Moss and grime pass on the brick",
+    "fromBucketId": "a273a08a-5377-41d4-9187-505b38dd48c6",
+    "id": "cbc59687-3732-4324-9c8c-b097e4bffb05",
+    "note": null,
+    "status": "working",
+    "updatedAt": "2026-11-30T12:45:25.393909+00:00"
+   },
+   {
+    "acceptedBy": null,
+    "bucketId": "816b0577-c457-4137-93df-3e2f942152ed",
+    "createdAt": "2026-11-30T12:45:25.096266+00:00",
+    "createdBy": "jo",
+    "delivered": false,
+    "deliveredAt": null,
+    "deliveredBy": null,
+    "deliveredCommitId": null,
+    "deliveredFiles": [],
+    "description": "Market stall carpentry details",
+    "fromBucketId": "e9b96ad1-8eac-4061-8746-16e0a488a7a3",
+    "id": "03c70514-ce4c-427c-b715-c9a82a4af8c1",
+    "note": null,
+    "status": "pending",
+    "updatedAt": null
+   },
+   {
+    "acceptedBy": null,
+    "bucketId": "aae81680-dc9a-48c5-ae37-e7ffb66e4dee",
+    "createdAt": "2026-11-30T12:45:25.116258+00:00",
+    "createdBy": "sam",
+    "delivered": false,
+    "deliveredAt": null,
+    "deliveredBy": null,
+    "deliveredCommitId": null,
+    "deliveredFiles": [],
+    "description": "Ivy cards for the lock walls",
+    "fromBucketId": "d4a7e099-970c-4cf3-8bb5-2f2edd1ae480",
+    "id": "e669a232-9c2d-46a1-89db-a2c70f498412",
+    "note": null,
+    "status": "pending",
+    "updatedAt": null
+   },
+   {
+    "acceptedBy": null,
+    "bucketId": "aae81680-dc9a-48c5-ae37-e7ffb66e4dee",
+    "createdAt": "2026-11-30T12:45:25.135633+00:00",
+    "createdBy": "sam",
+    "delivered": false,
+    "deliveredAt": null,
+    "deliveredBy": null,
+    "deliveredCommitId": null,
+    "deliveredFiles": [],
+    "description": "Lock gate meshes, game ready",
+    "fromBucketId": "3208a6da-bbe2-41f0-a3cc-05139dc8737e",
+    "id": "ac327833-dd6d-41af-b9dc-52c8064761da",
+    "note": "Waiting on the paddle rig from animation",
+    "status": "blocked",
+    "updatedAt": "2026-11-30T12:45:25.420766+00:00"
+   },
+   {
+    "acceptedBy": "sam",
+    "bucketId": "aae81680-dc9a-48c5-ae37-e7ffb66e4dee",
+    "createdAt": "2026-11-30T12:45:25.156536+00:00",
+    "createdBy": "maya",
+    "delivered": true,
+    "deliveredAt": "2026-11-30T12:45:25.435455+00:00",
+    "deliveredBy": "maya",
+    "deliveredCommitId": "09a9af9b-fec9-4d71-98c1-a48037d6ac88",
+    "deliveredFiles": [
+     "LODs/SM_Narrowboat_Hull_LOD0.fbx",
+     "LODs/SM_Narrowboat_Hull_LOD1.fbx",
+     "LODs/SM_Narrowboat_Hull_LOD2.fbx"
+    ],
+    "description": "Hull LODs",
+    "fromBucketId": "1a9bfc79-c795-4ddc-940c-5a0ad8bb2e2b",
+    "id": "42fa693d-6dad-41e1-a45c-df4009164ede",
+    "note": null,
+    "status": "met",
+    "updatedAt": "2026-11-30T12:45:25.449557+00:00"
+   },
+   {
+    "acceptedBy": null,
+    "bucketId": "aae81680-dc9a-48c5-ae37-e7ffb66e4dee",
+    "createdAt": "2026-11-30T12:45:25.179924+00:00",
+    "createdBy": "maya",
+    "delivered": false,
+    "deliveredAt": null,
+    "deliveredBy": null,
+    "deliveredCommitId": null,
+    "deliveredFiles": [],
+    "description": "Lantern glow at dusk",
+    "fromBucketId": "11817006-b31d-4b2f-9580-e3717c86000e",
+    "id": "daad4cbd-e961-4b81-bff2-a4cb64f35db7",
+    "note": null,
+    "status": "working",
+    "updatedAt": "2026-11-30T12:45:25.463205+00:00"
+   },
+   {
+    "acceptedBy": "mara",
+    "bucketId": "a273a08a-5377-41d4-9187-505b38dd48c6",
+    "createdAt": "2026-11-30T12:45:25.200207+00:00",
+    "createdBy": "mara",
+    "delivered": true,
+    "deliveredAt": "2026-11-30T12:45:25.477595+00:00",
+    "deliveredBy": "jo",
+    "deliveredCommitId": "4b70d2e1-8b43-4858-8acb-0d1ca08e9237",
+    "deliveredFiles": [
+     "island_market_dusk.png"
+    ],
+    "description": "Island Market palette, warm reds",
+    "fromBucketId": "e9b96ad1-8eac-4061-8746-16e0a488a7a3",
+    "id": "fd21e66f-20d9-404c-a419-59a4eae823e4",
+    "note": null,
+    "status": "met",
+    "updatedAt": "2026-11-30T12:45:25.492672+00:00"
+   },
+   {
+    "acceptedBy": "mara",
+    "bucketId": "a273a08a-5377-41d4-9187-505b38dd48c6",
+    "createdAt": "2026-11-30T12:45:25.221686+00:00",
+    "createdBy": "mara",
+    "delivered": true,
+    "deliveredAt": "2026-11-30T12:45:25.508323+00:00",
+    "deliveredBy": "mara",
+    "deliveredCommitId": "22ea9a2b-a71a-41ec-a747-45210ea891cf",
+    "deliveredFiles": [],
+    "description": "Tile size agreed: 2 m",
+    "fromBucketId": null,
+    "id": "f4f5f421-28ac-4f7f-a2bb-f3059b8be487",
+    "note": null,
+    "status": "met",
+    "updatedAt": "2026-11-30T12:45:25.508323+00:00"
+   },
+   {
+    "acceptedBy": "mara",
+    "bucketId": "bd5629f0-29ea-45e5-9465-dfcfe188668a",
+    "createdAt": "2026-11-30T12:45:25.242696+00:00",
+    "createdBy": "mara",
+    "delivered": true,
+    "deliveredAt": "2026-11-30T12:45:25.524350+00:00",
+    "deliveredBy": "mara",
+    "deliveredCommitId": "fecf24b6-0ba3-4831-bd08-c707bb447479",
+    "deliveredFiles": [
+     "T_Moss_Atlas.png"
+    ],
+    "description": "Decal atlas",
+    "fromBucketId": null,
+    "id": "b1b01d85-0ca1-4ad3-beb7-bf1e99b4a767",
+    "note": null,
+    "status": "met",
+    "updatedAt": "2026-11-30T12:45:25.524350+00:00"
+   },
+   {
+    "acceptedBy": null,
+    "bucketId": "d4a7e099-970c-4cf3-8bb5-2f2edd1ae480",
+    "createdAt": "2026-11-30T12:45:25.263457+00:00",
+    "createdBy": "jo",
+    "delivered": false,
+    "deliveredAt": null,
+    "deliveredBy": null,
+    "deliveredCommitId": null,
+    "deliveredFiles": [],
+    "description": "Moss at the ivy roots",
+    "fromBucketId": "bd5629f0-29ea-45e5-9465-dfcfe188668a",
+    "id": "8c5626ec-7fff-4110-a38d-534d73b85130",
+    "note": null,
+    "status": "working",
+    "updatedAt": "2026-11-30T12:45:25.539894+00:00"
+   },
+   {
+    "acceptedBy": null,
+    "bucketId": "e9b96ad1-8eac-4061-8746-16e0a488a7a3",
+    "createdAt": "2026-11-30T12:45:25.283474+00:00",
+    "createdBy": "jo",
+    "delivered": false,
+    "deliveredAt": null,
+    "deliveredBy": null,
+    "deliveredCommitId": null,
+    "deliveredFiles": [],
+    "description": "Colour script for the dusk sequence",
+    "fromBucketId": null,
+    "id": "a0c76255-53c9-4feb-b4a5-b840fb8e5d1f",
+    "note": null,
+    "status": "pending",
+    "updatedAt": null
+   },
+   {
+    "acceptedBy": null,
+    "bucketId": "aae81680-dc9a-48c5-ae37-e7ffb66e4dee",
+    "createdAt": "2026-11-30T12:45:25.304792+00:00",
+    "createdBy": "sam",
+    "delivered": false,
+    "deliveredAt": null,
+    "deliveredBy": null,
+    "deliveredCommitId": null,
+    "deliveredFiles": [],
+    "description": "Island Market dressing pass",
+    "fromBucketId": "294eae70-5d0e-4a4b-a965-c13e1a423c5e",
+    "id": "2c848035-b39b-4e7e-994e-1377bbbab924",
+    "note": null,
+    "status": "pending",
+    "updatedAt": null
+   },
+   {
+    "acceptedBy": null,
+    "bucketId": "b433e501-1171-4b47-82ca-c83bf7a2535c",
+    "createdAt": "2026-11-30T12:45:25.326784+00:00",
+    "createdBy": "jo",
+    "delivered": true,
+    "deliveredAt": "2026-11-30T12:45:25.554803+00:00",
+    "deliveredBy": "jo",
+    "deliveredCommitId": "369e7d67-0733-4074-94c2-8e8473841964",
+    "deliveredFiles": [
+     "beats.md"
+    ],
+    "description": "Act 1 beat sheet signed off",
+    "fromBucketId": "ee065bea-7d5f-4707-8b3a-e962ad9da13b",
+    "id": "7106e66a-8c46-484f-9e53-48e2fc807451",
+    "note": null,
+    "status": "delivered",
+    "updatedAt": "2026-11-30T12:45:25.554803+00:00"
+   },
+   {
+    "acceptedBy": null,
+    "bucketId": "816b0577-c457-4137-93df-3e2f942152ed",
+    "createdAt": "2026-11-30T12:45:25.347348+00:00",
+    "createdBy": "jo",
+    "delivered": false,
+    "deliveredAt": null,
+    "deliveredBy": null,
+    "deliveredCommitId": null,
+    "deliveredFiles": [],
+    "description": "Awning stripes match the palette",
+    "fromBucketId": "2b33aef8-a917-46d3-8b8a-47a09d5acb85",
+    "id": "4bf7548b-6daf-4b6b-a5d8-ed9a98a10cf9",
+    "note": null,
+    "status": "pending",
+    "updatedAt": null
+   }
+  ],
+  "locks": [
+   {
+    "bucketId": "a273a08a-5377-41d4-9187-505b38dd48c6",
+    "createdAt": "2026-11-30T12:45:25.607189+00:00",
+    "mine": true,
+    "owner": "alex@studio",
+    "path": "T_Brick_Dark_BaseColor.png"
+   },
+   {
+    "bucketId": "3208a6da-bbe2-41f0-a3cc-05139dc8737e",
+    "createdAt": "2026-11-30T12:45:25.594687+00:00",
+    "mine": false,
+    "owner": "sam",
+    "path": "SM_LockGate.blend"
+   },
+   {
+    "bucketId": "aae81680-dc9a-48c5-ae37-e7ffb66e4dee",
+    "createdAt": "2026-11-30T12:45:25.581607+00:00",
+    "mine": false,
+    "owner": "maya",
+    "path": "Content/Props/SM_Bollard.uasset"
+   },
+   {
+    "bucketId": "aae81680-dc9a-48c5-ae37-e7ffb66e4dee",
+    "createdAt": "2026-11-30T12:45:25.568642+00:00",
+    "mine": true,
+    "owner": "alex@studio",
+    "path": "Content/Maps/L_IslandMarket.umap"
+   }
+  ],
+  "memberships": [
+   {
+    "holderId": "ee065bea-7d5f-4707-8b3a-e962ad9da13b",
+    "memberId": "294eae70-5d0e-4a4b-a965-c13e1a423c5e"
+   },
+   {
+    "holderId": "ee065bea-7d5f-4707-8b3a-e962ad9da13b",
+    "memberId": "b433e501-1171-4b47-82ca-c83bf7a2535c"
+   },
+   {
+    "holderId": "2b33aef8-a917-46d3-8b8a-47a09d5acb85",
+    "memberId": "a273a08a-5377-41d4-9187-505b38dd48c6"
+   },
+   {
+    "holderId": "294eae70-5d0e-4a4b-a965-c13e1a423c5e",
+    "memberId": "a273a08a-5377-41d4-9187-505b38dd48c6"
+   },
+   {
+    "holderId": "b433e501-1171-4b47-82ca-c83bf7a2535c",
+    "memberId": "a273a08a-5377-41d4-9187-505b38dd48c6"
+   },
+   {
+    "holderId": "2b33aef8-a917-46d3-8b8a-47a09d5acb85",
+    "memberId": "d4a7e099-970c-4cf3-8bb5-2f2edd1ae480"
+   },
+   {
+    "holderId": "294eae70-5d0e-4a4b-a965-c13e1a423c5e",
+    "memberId": "d4a7e099-970c-4cf3-8bb5-2f2edd1ae480"
+   },
+   {
+    "holderId": "2b33aef8-a917-46d3-8b8a-47a09d5acb85",
+    "memberId": "bd5629f0-29ea-45e5-9465-dfcfe188668a"
+   },
+   {
+    "holderId": "2b33aef8-a917-46d3-8b8a-47a09d5acb85",
+    "memberId": "11817006-b31d-4b2f-9580-e3717c86000e"
+   },
+   {
+    "holderId": "66186c75-4599-4fcf-8c13-329f11ab621a",
+    "memberId": "11817006-b31d-4b2f-9580-e3717c86000e"
+   },
+   {
+    "holderId": "294eae70-5d0e-4a4b-a965-c13e1a423c5e",
+    "memberId": "11817006-b31d-4b2f-9580-e3717c86000e"
+   },
+   {
+    "holderId": "66186c75-4599-4fcf-8c13-329f11ab621a",
+    "memberId": "816b0577-c457-4137-93df-3e2f942152ed"
+   },
+   {
+    "holderId": "294eae70-5d0e-4a4b-a965-c13e1a423c5e",
+    "memberId": "816b0577-c457-4137-93df-3e2f942152ed"
+   },
+   {
+    "holderId": "66186c75-4599-4fcf-8c13-329f11ab621a",
+    "memberId": "3208a6da-bbe2-41f0-a3cc-05139dc8737e"
+   },
+   {
+    "holderId": "b433e501-1171-4b47-82ca-c83bf7a2535c",
+    "memberId": "3208a6da-bbe2-41f0-a3cc-05139dc8737e"
+   },
+   {
+    "holderId": "66186c75-4599-4fcf-8c13-329f11ab621a",
+    "memberId": "1a9bfc79-c795-4ddc-940c-5a0ad8bb2e2b"
+   },
+   {
+    "holderId": "b433e501-1171-4b47-82ca-c83bf7a2535c",
+    "memberId": "1a9bfc79-c795-4ddc-940c-5a0ad8bb2e2b"
+   }
+  ],
+  "pebbles": [
+   {
+    "createdAt": "2026-11-30T12:45:25.058260+00:00",
+    "currentBucketId": "a273a08a-5377-41d4-9187-505b38dd48c6",
+    "description": "Brick set tiling at 2 m, with a dark variant",
+    "expectationId": "403970b4-c140-4fa6-bbc1-3a6572c806da",
+    "id": "27dfa4d0-7262-4d62-8382-a7d9d93f72ba",
+    "originBucketId": "aae81680-dc9a-48c5-ae37-e7ffb66e4dee",
+    "status": "resolved"
+   },
+   {
+    "createdAt": "2026-11-30T12:45:25.079317+00:00",
+    "currentBucketId": "a273a08a-5377-41d4-9187-505b38dd48c6",
+    "description": "Moss and grime pass on the brick",
+    "expectationId": "cbc59687-3732-4324-9c8c-b097e4bffb05",
+    "id": "610c5d04-f958-4fad-afc7-3ded232fc1d8",
+    "originBucketId": "816b0577-c457-4137-93df-3e2f942152ed",
+    "status": "active"
+   },
+   {
+    "createdAt": "2026-11-30T12:45:25.099599+00:00",
+    "currentBucketId": "e9b96ad1-8eac-4061-8746-16e0a488a7a3",
+    "description": "Market stall carpentry details",
+    "expectationId": "03c70514-ce4c-427c-b715-c9a82a4af8c1",
+    "id": "19c865a6-792c-4239-b3e1-2edc2a4547dd",
+    "originBucketId": "816b0577-c457-4137-93df-3e2f942152ed",
+    "status": "active"
+   },
+   {
+    "createdAt": "2026-11-30T12:45:25.119586+00:00",
+    "currentBucketId": "d4a7e099-970c-4cf3-8bb5-2f2edd1ae480",
+    "description": "Ivy cards for the lock walls",
+    "expectationId": "e669a232-9c2d-46a1-89db-a2c70f498412",
+    "id": "9d8464b8-87dc-433f-a961-79527af70b7d",
+    "originBucketId": "aae81680-dc9a-48c5-ae37-e7ffb66e4dee",
+    "status": "active"
+   },
+   {
+    "createdAt": "2026-11-30T12:45:25.138917+00:00",
+    "currentBucketId": "3208a6da-bbe2-41f0-a3cc-05139dc8737e",
+    "description": "Lock gate meshes, game ready",
+    "expectationId": "ac327833-dd6d-41af-b9dc-52c8064761da",
+    "id": "b67ae88c-b3fe-4eed-a173-eb8f760361b3",
+    "originBucketId": "aae81680-dc9a-48c5-ae37-e7ffb66e4dee",
+    "status": "active"
+   },
+   {
+    "createdAt": "2026-11-30T12:45:25.161140+00:00",
+    "currentBucketId": "1a9bfc79-c795-4ddc-940c-5a0ad8bb2e2b",
+    "description": "Hull LODs",
+    "expectationId": "42fa693d-6dad-41e1-a45c-df4009164ede",
+    "id": "013bc646-426c-4c4f-b235-33cf06185b26",
+    "originBucketId": "aae81680-dc9a-48c5-ae37-e7ffb66e4dee",
+    "status": "resolved"
+   },
+   {
+    "createdAt": "2026-11-30T12:45:25.183369+00:00",
+    "currentBucketId": "11817006-b31d-4b2f-9580-e3717c86000e",
+    "description": "Lantern glow at dusk",
+    "expectationId": "daad4cbd-e961-4b81-bff2-a4cb64f35db7",
+    "id": "0f714298-797a-4add-9bfb-23bedd3f822e",
+    "originBucketId": "aae81680-dc9a-48c5-ae37-e7ffb66e4dee",
+    "status": "active"
+   },
+   {
+    "createdAt": "2026-11-30T12:45:25.204057+00:00",
+    "currentBucketId": "e9b96ad1-8eac-4061-8746-16e0a488a7a3",
+    "description": "Island Market palette, warm reds",
+    "expectationId": "fd21e66f-20d9-404c-a419-59a4eae823e4",
+    "id": "a3d20696-2c84-4be3-9fd4-6c2c17d04d89",
+    "originBucketId": "a273a08a-5377-41d4-9187-505b38dd48c6",
+    "status": "resolved"
+   },
+   {
+    "createdAt": "2026-11-30T12:45:25.225366+00:00",
+    "currentBucketId": "a273a08a-5377-41d4-9187-505b38dd48c6",
+    "description": "Tile size agreed: 2 m",
+    "expectationId": "f4f5f421-28ac-4f7f-a2bb-f3059b8be487",
+    "id": "d57fbb46-b517-468c-987e-b94164a92985",
+    "originBucketId": "a273a08a-5377-41d4-9187-505b38dd48c6",
+    "status": "resolved"
+   },
+   {
+    "createdAt": "2026-11-30T12:45:25.246159+00:00",
+    "currentBucketId": "bd5629f0-29ea-45e5-9465-dfcfe188668a",
+    "description": "Decal atlas",
+    "expectationId": "b1b01d85-0ca1-4ad3-beb7-bf1e99b4a767",
+    "id": "1932046a-496e-480d-b6f3-bfbc46e6a545",
+    "originBucketId": "bd5629f0-29ea-45e5-9465-dfcfe188668a",
+    "status": "resolved"
+   },
+   {
+    "createdAt": "2026-11-30T12:45:25.266802+00:00",
+    "currentBucketId": "bd5629f0-29ea-45e5-9465-dfcfe188668a",
+    "description": "Moss at the ivy roots",
+    "expectationId": "8c5626ec-7fff-4110-a38d-534d73b85130",
+    "id": "a80e1edc-a99d-4165-88af-60ed928d09bf",
+    "originBucketId": "d4a7e099-970c-4cf3-8bb5-2f2edd1ae480",
+    "status": "active"
+   },
+   {
+    "createdAt": "2026-11-30T12:45:25.286791+00:00",
+    "currentBucketId": "e9b96ad1-8eac-4061-8746-16e0a488a7a3",
+    "description": "Colour script for the dusk sequence",
+    "expectationId": "a0c76255-53c9-4feb-b4a5-b840fb8e5d1f",
+    "id": "591412bd-e15d-46d3-a723-d759b14cd887",
+    "originBucketId": "e9b96ad1-8eac-4061-8746-16e0a488a7a3",
+    "status": "active"
+   },
+   {
+    "createdAt": "2026-11-30T12:45:25.308104+00:00",
+    "currentBucketId": "294eae70-5d0e-4a4b-a965-c13e1a423c5e",
+    "description": "Island Market dressing pass",
+    "expectationId": "2c848035-b39b-4e7e-994e-1377bbbab924",
+    "id": "b1ea09a6-de54-4095-9c5a-1d9dafa62728",
+    "originBucketId": "aae81680-dc9a-48c5-ae37-e7ffb66e4dee",
+    "status": "active"
+   },
+   {
+    "createdAt": "2026-11-30T12:45:25.330122+00:00",
+    "currentBucketId": "ee065bea-7d5f-4707-8b3a-e962ad9da13b",
+    "description": "Act 1 beat sheet signed off",
+    "expectationId": "7106e66a-8c46-484f-9e53-48e2fc807451",
+    "id": "2da31844-baf2-4dbc-b8d1-8318c51872a9",
+    "originBucketId": "b433e501-1171-4b47-82ca-c83bf7a2535c",
+    "status": "resolved"
+   },
+   {
+    "createdAt": "2026-11-30T12:45:25.350774+00:00",
+    "currentBucketId": "2b33aef8-a917-46d3-8b8a-47a09d5acb85",
+    "description": "Awning stripes match the palette",
+    "expectationId": "4bf7548b-6daf-4b6b-a5d8-ed9a98a10cf9",
+    "id": "fa93be91-5b25-4fde-8a82-d4cccf898068",
+    "originBucketId": "816b0577-c457-4137-93df-3e2f942152ed",
+    "status": "active"
+   }
+  ]
+ },
+ "repo": {
+  "name": "canalgame",
+  "remote": null,
+  "root": "/tmp/demo/canalgame"
+ }
+}
