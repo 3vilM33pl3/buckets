@@ -152,20 +152,6 @@ try:
     assert "lanterns" in text("#viewer .textdiff .insert")
     shot("text_diff")
 
-    # Locks: lock a file in the Files tab of engine, see it in the Locks view.
-    open_bucket("engine")
-    click('.tab[data-tab="files"]')
-    click('.list-item[data-path="Config/DefaultGame.ini"]')
-    click('#viewer [data-v="lock"]')
-    wait_for('.list-item[data-path="Config/DefaultGame.ini"] .pill.lock')
-    shot("engine_files_locked")
-    click('.nav-item[data-view="locks"]')
-    wait_for(".table")
-    rows = retry(lambda: len(d.find_elements(By.CSS_SELECTOR, ".table tbody tr")))
-    print("locks:", rows)
-    assert rows == 4
-    shot("locks")
-
     # Finalize one request in modelling, which marks it delivered for engine.
     click('.nav-item[data-view="pipeline"]')
     wait_for(".stage")

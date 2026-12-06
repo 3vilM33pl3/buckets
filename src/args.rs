@@ -12,9 +12,6 @@ pub enum Command {
     Rollback(RollbackCommand),
     Stash(StashCommand),
     // File locks for unmergeable assets
-    Lock(LockCommand),
-    Unlock(UnlockCommand),
-    Locks(LocksCommand),
     // Sharing objects with a remote store (e.g. a NAS mount)
     Remote(RemoteCommand),
     Push(PushCommand),
@@ -34,7 +31,6 @@ pub enum Command {
     Holder(HolderCommand),
     Schema(SchemaCommand),
     // Global commands
-    Setup(SetupCommand),
     Config(ConfigCommand),
     Doctor(DoctorCommand),
     Completions(CompletionsCommand),
@@ -49,9 +45,6 @@ impl Command {
             Command::Revert(cmd) => &cmd.shared,
             Command::Rollback(cmd) => &cmd.shared,
             Command::Stash(cmd) => &cmd.shared,
-            Command::Lock(cmd) => &cmd.shared,
-            Command::Unlock(cmd) => &cmd.shared,
-            Command::Locks(cmd) => &cmd.shared,
             Command::Remote(cmd) => &cmd.shared,
             Command::Push(cmd) => &cmd.shared,
             Command::Pull(cmd) => &cmd.shared,
@@ -65,7 +58,6 @@ impl Command {
             Command::Expectation(cmd) => &cmd.shared,
             Command::Holder(cmd) => &cmd.shared,
             Command::Schema(cmd) => &cmd.shared,
-            Command::Setup(cmd) => &cmd.shared,
             Command::Config(cmd) => &cmd.shared,
             Command::Doctor(cmd) => &cmd.shared,
             Command::Completions(cmd) => &cmd.shared,
@@ -100,22 +92,6 @@ pub struct InitCommand {
 
     #[clap(required = true)]
     pub repo_name: String,
-
-    // External database configuration (required)
-    #[clap(long, help = "External database host")]
-    pub external_host: Option<String>,
-
-    #[clap(long, help = "External database port", default_value = "5432")]
-    pub external_port: Option<u16>,
-
-    #[clap(long, help = "External database name", default_value = "buckets")]
-    pub external_database: Option<String>,
-
-    #[clap(long, help = "External database username")]
-    pub external_username: Option<String>,
-
-    #[clap(long, help = "External database password (optional)")]
-    pub external_password: Option<String>,
 }
 
 #[derive(Args, Clone)]
@@ -206,36 +182,6 @@ pub enum StashAction {
     List,
     /// Delete the most recent stash without applying it
     Drop,
-}
-
-#[derive(Args, Clone)]
-#[command(about = "Lock files so nobody else can commit changes to them")]
-pub struct LockCommand {
-    #[clap(flatten)]
-    pub shared: SharedArguments,
-
-    #[clap(required = true, help = "Files to lock, relative to the bucket")]
-    pub files: Vec<String>,
-}
-
-#[derive(Args, Clone)]
-#[command(about = "Release file locks")]
-pub struct UnlockCommand {
-    #[clap(flatten)]
-    pub shared: SharedArguments,
-
-    #[clap(required = true, help = "Files to unlock, relative to the bucket")]
-    pub files: Vec<String>,
-
-    #[clap(long, help = "Break a lock held by someone else")]
-    pub force: bool,
-}
-
-#[derive(Args, Clone)]
-#[command(about = "List locked files in the current bucket")]
-pub struct LocksCommand {
-    #[clap(flatten)]
-    pub shared: SharedArguments,
 }
 
 #[derive(Args, Clone)]
@@ -449,15 +395,6 @@ pub struct SchemaCommand {
     pub shared: SharedArguments,
 }
 
-#[derive(Args, Clone)]
-pub struct SetupCommand {
-    #[clap(flatten)]
-    pub shared: SharedArguments,
-
-    #[clap(long, help = "Test the database connection after configuration")]
-    pub test_connection: bool,
-}
-
 #[derive(Subcommand, Clone)]
 pub enum ConfigSubcommand {
     Get(ConfigGetCommand),
@@ -543,7 +480,7 @@ pub struct DoctorCommand {
     #[clap(flatten)]
     pub shared: SharedArguments,
 
-    #[clap(long, help = "Skip database connection test")]
+    #[clap(long, help = "Skip the repository database check")]
     pub skip_database: bool,
 
     #[clap(long, help = "Skip NTP server test")]

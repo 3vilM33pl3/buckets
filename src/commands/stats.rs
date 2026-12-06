@@ -2,13 +2,12 @@ use crate::args::StatsCommand;
 use crate::commands::BucketCommand;
 use crate::data::bucket::Bucket;
 use crate::errors::BucketError;
-use crate::postgres_db::get_database;
+use crate::db::get_database;
 use crate::utils::checks;
 use crate::utils::runtime::RuntimeManager;
 use crate::CURRENT_DIR;
 use log::{debug, info};
 use serde::{Deserialize, Serialize};
-use tokio_postgres::types::ToSql;
 
 #[derive(Serialize, Deserialize)]
 pub struct StatsOutput {
@@ -148,7 +147,7 @@ impl Stats {
         let ids = ids.to_vec();
         let rows = db
             .query(
-                "SELECT COUNT(*) FROM commits WHERE bucket_id = ANY($1)",
+                "SELECT COUNT(*) FROM commits WHERE list_contains($1::UUID[], bucket_id)",
                 &[&ids],
             )
             .await?;
@@ -164,7 +163,7 @@ impl Stats {
         let rows = db
             .query(
                 "SELECT COUNT(DISTINCT (c.bucket_id, f.file_path)) FROM files f
-                 JOIN commits c ON f.commit_id = c.id WHERE c.bucket_id = ANY($1)",
+                 JOIN commits c ON f.commit_id = c.id WHERE list_contains($1::UUID[], c.bucket_id)",
                 &[&ids],
             )
             .await?;
@@ -178,7 +177,7 @@ impl Stats {
     ) -> Result<usize, BucketError> {
         let db = get_database().await?;
 
-        let params: Vec<&(dyn ToSql + Sync)> = vec![bucket_id];
+        let params: Vec<&dyn crate::db::ToParam> = vec![bucket_id];
 
         let rows = db
             .query("SELECT COUNT(*) FROM commits WHERE bucket_id = $1", &params)
@@ -190,7 +189,7 @@ impl Stats {
     async fn count_bucket_files_async(&self, bucket_id: &uuid::Uuid) -> Result<usize, BucketError> {
         let db = get_database().await?;
 
-        let params: Vec<&(dyn ToSql + Sync)> = vec![bucket_id];
+        let params: Vec<&dyn crate::db::ToParam> = vec![bucket_id];
 
         let rows = db.query(
             "SELECT COUNT(DISTINCT f.file_path) FROM files f JOIN commits c ON f.commit_id = c.id WHERE c.bucket_id = $1", 

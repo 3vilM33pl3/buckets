@@ -5,7 +5,7 @@ use crate::data::delivery;
 use crate::data::holder;
 use crate::data::pebble::Pebble;
 use crate::errors::BucketError;
-use crate::postgres_db::get_database;
+use crate::db::get_database;
 use crate::utils::runtime::RuntimeManager;
 use crate::CURRENT_DIR;
 use dialoguer::console::style;

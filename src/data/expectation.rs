@@ -1,30 +1,12 @@
 use crate::errors::BucketError;
-use crate::postgres_db::DatabaseManager;
+use crate::db::DatabaseManager;
 use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use pgvector::Vector;
-use serde::Deserializer;
-use serde::Serializer;
+/// Length of the sentence embeddings (all-MiniLM-L6-v2).
+pub const EMBEDDING_DIM: usize = 384;
 
-fn serialize_vector<S>(vector: &Option<Vector>, serializer: S) -> Result<S::Ok, S::Error>
-where
-    S: Serializer,
-{
-    match vector {
-        Some(v) => serializer.serialize_some(&v.to_vec()),
-        None => serializer.serialize_none(),
-    }
-}
-
-fn deserialize_vector<'de, D>(deserializer: D) -> Result<Option<Vector>, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    let v: Option<Vec<f32>> = Option::deserialize(deserializer)?;
-    Ok(v.map(Vector::from))
-}
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Expectation {
@@ -34,12 +16,8 @@ pub struct Expectation {
     pub description: String,
     pub status: String,
     pub created_at: NaiveDateTime,
-    #[serde(
-        serialize_with = "serialize_vector",
-        deserialize_with = "deserialize_vector",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub embedding: Option<Vector>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub embedding: Option<Vec<f32>>,
 }
 
 impl Expectation {
@@ -52,21 +30,14 @@ impl Expectation {
     ) -> Result<Self, BucketError> {
         let id = Uuid::new_v4();
         let status = "pending";
-        let vector = embedding.map(Vector::from);
+        let vector = embedding.filter(|v| v.len() == EMBEDDING_DIM);
 
-        if db.has_vector_support().await {
-            db.execute(
-                "INSERT INTO expectations (id, bucket_id, target_bucket_id, description, status, embedding) VALUES ($1, $2, $3, $4, $5, $6)",
-                &[&id, &bucket_id, &target_bucket_id, &description, &status, &vector],
-            )
-            .await?;
-        } else {
-            db.execute(
-                "INSERT INTO expectations (id, bucket_id, target_bucket_id, description, status) VALUES ($1, $2, $3, $4, $5)",
-                &[&id, &bucket_id, &target_bucket_id, &description, &status],
-            )
-            .await?;
-        }
+        db.execute(
+            "INSERT INTO expectations (id, bucket_id, target_bucket_id, description, status, embedding)
+             VALUES ($1, $2, $3, $4, $5, CAST($6 AS FLOAT[384]))",
+            &[&id, &bucket_id, &target_bucket_id, &description, &status, &vector],
+        )
+        .await?;
 
         // Fetch the created record to get the timestamp
         let row = db
@@ -94,16 +65,22 @@ impl Expectation {
         limit: i64,
         similarity_threshold: f64,
     ) -> Result<Vec<(Self, f64)>, BucketError> {
-        if !db.has_vector_support().await {
+        if embedding.len() != EMBEDDING_DIM {
             return Ok(Vec::new());
         }
-        let vector = Vector::from(embedding.to_vec());
+        let vector = embedding.to_vec();
+        // A repository holds hundreds of expectations, so a plain scan is fast
+        // enough and needs no index extension.
         let rows = db
             .query(
-                "SELECT id, bucket_id, target_bucket_id, description, status, created_at, embedding, 1 - (embedding <=> $1) as similarity 
-                 FROM expectations 
-                 WHERE 1 - (embedding <=> $1) > $2
-                 ORDER BY embedding <=> $1 LIMIT $3",
+                "SELECT id, bucket_id, target_bucket_id, description, status, created_at, embedding, similarity
+                 FROM (
+                     SELECT *, 1 - array_cosine_distance(embedding, $1::FLOAT[384]) AS similarity
+                     FROM expectations
+                     WHERE embedding IS NOT NULL
+                 )
+                 WHERE similarity > $2
+                 ORDER BY similarity DESC LIMIT $3",
                 &[&vector, &similarity_threshold, &limit],
             )
             .await?;

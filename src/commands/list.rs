@@ -2,7 +2,7 @@ use crate::args::ListCommand;
 use crate::commands::BucketCommand;
 use crate::data::bucket::Bucket;
 use crate::errors::BucketError;
-use crate::postgres_db::get_database;
+use crate::db::get_database;
 use crate::utils::checks;
 use crate::utils::runtime::RuntimeManager;
 use crate::CURRENT_DIR;

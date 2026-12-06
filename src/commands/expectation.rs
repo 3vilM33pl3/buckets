@@ -9,7 +9,7 @@ use crate::commands::BucketCommand;
 use crate::data::delivery::{self, ExpectationRow};
 use crate::data::holder;
 use crate::errors::BucketError;
-use crate::postgres_db::get_database;
+use crate::db::get_database;
 use crate::utils::runtime::RuntimeManager;
 
 pub struct ExpectationCmd {

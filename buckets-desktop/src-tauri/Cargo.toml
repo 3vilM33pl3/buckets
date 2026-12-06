@@ -2,7 +2,7 @@
 name = "buckets-desktop"
 version = "0.1.0"
 edition = "2021"
-description = "Desktop app for buckets: pipeline board, image diffs and file locks"
+description = "Desktop app for buckets: pipeline board, expectation map and image diffs"
 license = "MIT OR Apache-2.0"
 
 # Kept out of the root workspace so `cargo build` at the repo root does not
@@ -25,7 +25,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["serde", "v4"] }
 chrono = { version = "0.4", features = ["serde"] }
-tokio-postgres = { version = "0.7.10", features = ["with-uuid-1", "with-chrono-0_4"] }
 toml = "0.8"
 dirs = "5"
 log = "0.4"
@@ -41,3 +40,8 @@ tempfile = "3"
 
 [lints.clippy]
 unwrap_used = "deny"
+
+# DuckDB is compiled from C++; keep dev builds of it optimised and lean.
+[profile.dev.package.libduckdb-sys]
+opt-level = 2
+debug = false

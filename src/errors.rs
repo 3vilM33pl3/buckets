@@ -6,12 +6,7 @@ pub enum BucketError {
     #[error("IO Error: {0}")]
     IoError(#[from] io::Error),
     #[error("Database Error: {0}")]
-    PostgreSQL(#[from] tokio_postgres::Error),
-    #[error("Database Error: {0}")]
-    #[allow(dead_code)] // Used for PostgreSQL migration
     DatabaseError(String),
-    #[error("Database already initialized")]
-    DatabaseAlreadyInitialized,
     #[error("Bucket already exists")]
     BucketAlreadyExists,
     #[error("Repository {0} already exists")]
@@ -27,7 +22,7 @@ pub enum BucketError {
     #[error("Invalid data {0}")]
     InvalidData(String),
     #[error("Not found {0}")]
-    #[allow(dead_code)] // Used for PostgreSQL migration
+    #[allow(dead_code)]
     NotFound(String),
     #[error("File not found {0}")]
     FileNotFound(String),
@@ -136,10 +131,8 @@ mod tests {
     }
 
     #[test]
-    fn test_error_to_postgresql_conversion() {
+    fn test_not_in_repo_display() {
         let bucket_error = BucketError::NotInRepo;
-        // PostgreSQL errors don't have a direct conversion like DuckDB did
-        // We just verify the error can be displayed properly
         assert!(format!("{}", bucket_error).contains("Not in a buckets repository"));
     }
 

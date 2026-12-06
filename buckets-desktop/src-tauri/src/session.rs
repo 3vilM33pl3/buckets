@@ -83,16 +83,13 @@ pub struct Session {
 }
 
 impl Session {
-    /// Make `root` the working directory and connect to its database.
+    /// Make `root` the working directory and create or upgrade its
+    /// database. After that the app only opens it briefly to read.
     pub fn open(root: &Path) -> Result<Self, String> {
         std::env::set_current_dir(root)
             .map_err(|e| format!("Cannot enter {}: {}", root.display(), e))?;
-        // Bootstrapping builds its own Tokio runtime, so run it on a plain
-        // thread rather than inside Tauri's.
-        std::thread::spawn(buckets::bootstrap::bootstrap_database)
-            .join()
-            .map_err(|_| "Database bootstrap panicked".to_string())?
-            .map_err(|e| e.to_string())?;
+        buckets::db::prepare_database(&root.join(".buckets")).map_err(|e| e.to_string())?;
+        crate::repo::set_repo(root);
         Ok(Self {
             root: root.to_path_buf(),
         })

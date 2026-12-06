@@ -12,7 +12,7 @@
 //                people to talk to. Second-hand dependants fade out at the
 //                edges. (Someone doing the work.)
 //   files        One bucket's files: which were delivered to whom and at
-//                which commit, which changed since, who holds the locks, and
+//                which commit, which changed since, and
 //                which files came in from upstream. (Whoever integrates.)
 
 import { esc, ago, avatar, kindColor, fileKind, splitPath } from './util.js';
@@ -257,13 +257,12 @@ export function connectionsHTML(m, ctx) {
   const add = (p, why) => { if (!p) return; const k = who(p); if (!people.has(k)) people.set(k, { p, why: [] }); people.get(k).why.push(why); };
   for (const e of downstream) if (stateOf(e) !== 'met') add(e.createdBy, `asked for “${short(e.description, 34)}” for ${m.byId.get(e.bucketId).name}`);
   for (const e of upstream) if (stateOf(e) === 'delivered') add(e.deliveredBy, `delivered “${short(e.description, 34)}”, check it`);
-  for (const l of board.locks.filter((l) => l.bucketId === X && !l.mine)) add(l.owner, `holds the lock on ${l.path.split('/').pop()}`);
   for (const e of upstream) if (OPEN.has(stateOf(e))) add(e.createdBy, `asked ${m.byId.get(e.fromBucketId).name} for “${short(e.description, 30)}”`);
   const changes = b.changes.added + b.changes.modified + b.changes.deleted;
   const center = `<div class="center-card" style="--c:${m.colors[X]}">
       <div class="row"><span class="dot big" style="--c:${m.colors[X]}"></span><h2 class="grow">${esc(b.name)}</h2><button class="btn sm" data-act="open-bucket" data-id="${X}">Open ${icon('arrowRight', 'sm')}</button></div>
       <div class="in">${m.directHolders(X).map((h) => `<span class="tagc" style="--c:${m.colors[h]}">${esc(m.byId.get(h).name)}</span>`).join('') || '<span class="faint">top level</span>'}</div>
-      <div class="nums"><div><b>${upstream.filter((e) => stateOf(e) !== 'met').length}</b><span>waiting on</span></div><div><b>${downstream.filter((e) => stateOf(e) !== 'met').length}</b><span>depend on it</span></div><div><b>${changes}</b><span>uncommitted</span></div><div><b>${board.locks.filter((l) => l.bucketId === X).length}</b><span>locks</span></div></div>
+      <div class="nums"><div><b>${upstream.filter((e) => stateOf(e) !== 'met').length}</b><span>waiting on</span></div><div><b>${downstream.filter((e) => stateOf(e) !== 'met').length}</b><span>depend on it</span></div><div><b>${changes}</b><span>uncommitted</span></div></div>
       ${own.length ? `<div class="own-list">${own.map((e) => `<div class="row">${icon('flag', 'sm')}<span class="grow ellipsis">${esc(e.description)}</span><span class="state-pill ${stateOf(e)}">${STATE[stateOf(e)].label}</span></div>`).join('')}</div>` : ''}
     </div>`;
   const others = board.buckets.filter((x) => x.id !== X && !m.isHolder(x.id)).map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('');
@@ -321,7 +320,7 @@ export function filesHTML(m, ctx) {
     return `<div class="frow ${sent.length ? 'sent' : ''}" style="top:${top + i * rowH}px" data-act="map-file" data-id="${X}" data-path="${esc(f.path)}">
       <span class="fth" style="--k:${kindColor(f.path)}">${url ? `<img src="${url}" alt="">` : `<em>${esc((f.path.split('.').pop() || '').toUpperCase())}</em>`}</span>
       <div class="grow"><div class="ellipsis"><b>${esc(name)}</b></div><div class="faint ellipsis">${esc(dir || '/')}${f.status !== 'committed' ? ` · <span class="fs ${f.status}">${f.status}</span>` : ''}</div></div>
-      ${f.lock ? `<span class="flock" title="Locked by ${esc(f.lock.owner)}">${icon('lock', 'sm')}${avatar(f.lock.owner)}</span>` : ''}
+      
       ${changed ? `<span class="state-pill pending" title="Changed since it was delivered">changed since</span>` : sent.length ? `<span class="state-pill delivered">sent</span>` : ''}
     </div>`;
   }).join('');
@@ -371,7 +370,7 @@ export function filesHTML(m, ctx) {
   const changedCount = [...sentTo.values()].filter((l) => l.some((s) => s.changed)).length;
   return `<div class="files-view">
     <div class="conn-head"><span class="faint">Files of</span><select class="input sm" data-act="map-center"><option value="${X}">${esc(b.name)}</option>${board.buckets.filter((x) => x.id !== X && !m.isHolder(x.id)).map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
-      <span class="faint">${files.length} files · ${sentCount} delivered${changedCount ? ` · <b class="warn-t">${changedCount} changed since delivery</b>` : ''} · ${files.filter((f) => f.lock).length} locked · ${files.filter((f) => f.status !== 'committed').length} uncommitted</span></div>
+      <span class="faint">${files.length} files · ${sentCount} delivered${changedCount ? ` · <b class="warn-t">${changedCount} changed since delivery</b>` : ''} · ${files.filter((f) => f.status !== 'committed').length} uncommitted</span></div>
     <div class="files-world" style="width:${W}px;height:${H}px">
       <div class="fcol-head" style="left:${LX}px">Came in from upstream</div>
       <div class="fcol-head" style="left:${MX}px"><span class="dot" style="--c:${m.colors[X]}"></span>${esc(b.name)}</div>

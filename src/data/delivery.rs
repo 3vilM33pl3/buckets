@@ -9,10 +9,10 @@
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::data::lock::current_owner;
+use crate::data::identity::current_owner;
 use crate::data::manifest::load_commit_with_store;
 use crate::errors::BucketError;
-use crate::postgres_db::DatabaseManager;
+use crate::db::DatabaseManager;
 
 /// An expectation with the names of the buckets around it.
 #[derive(Debug, Clone, Serialize)]
@@ -47,7 +47,7 @@ const SELECT: &str = "SELECT e.id, e.description, e.status, e.bucket_id, b.name,
      JOIN buckets b ON b.id = e.bucket_id
      LEFT JOIN buckets t ON t.id = e.target_bucket_id";
 
-fn row(r: &tokio_postgres::Row) -> ExpectationRow {
+fn row(r: &crate::db::Row) -> ExpectationRow {
     ExpectationRow {
         id: r.get(0),
         description: r.get(1),
@@ -71,7 +71,7 @@ pub async fn list_for(
     bucket_ids: &[Uuid],
 ) -> Result<Vec<ExpectationRow>, BucketError> {
     let q = format!(
-        "{SELECT} WHERE e.bucket_id = ANY($1) OR e.target_bucket_id = ANY($1) ORDER BY e.created_at"
+        "{SELECT} WHERE list_contains($1::UUID[], e.bucket_id) OR list_contains($1::UUID[], e.target_bucket_id) ORDER BY e.created_at"
     );
     Ok(db
         .query(&q, &[&bucket_ids])

@@ -63,7 +63,7 @@ async fn app_status(state: State<'_, AppState>) -> Result<AppStatus, String> {
     Ok(AppStatus {
         repo,
         error,
-        me: buckets::data::lock::current_owner(),
+        me: buckets::data::identity::current_owner(),
         recent: settings
             .recent
             .iter()
@@ -162,8 +162,6 @@ async fn file_diff(
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 enum Action {
     Commit { bucket_id: Uuid, message: String },
-    Lock { bucket_id: Uuid, paths: Vec<String> },
-    Unlock { bucket_id: Uuid, paths: Vec<String>, force: bool },
     Finalize { bucket_id: Uuid, pebble_ids: Vec<Uuid> },
     Expect { bucket_id: Uuid, from_bucket_id: Option<Uuid>, description: String },
     Revert { bucket_id: Uuid, path: String, commit_id: Option<Uuid> },
@@ -196,19 +194,6 @@ fn action_args(root: &Path, action: Action) -> Result<(PathBuf, Vec<String>), St
                 return Err("Write a commit message first".into());
             }
             (bucket(bucket_id)?.abs, vec![s("commit"), message])
-        }
-        Action::Lock { bucket_id, paths } => {
-            let mut args = vec![s("lock")];
-            args.extend(paths);
-            (bucket(bucket_id)?.abs, args)
-        }
-        Action::Unlock { bucket_id, paths, force } => {
-            let mut args = vec![s("unlock")];
-            if force {
-                args.push(s("--force"));
-            }
-            args.extend(paths);
-            (bucket(bucket_id)?.abs, args)
         }
         Action::Finalize { bucket_id, pebble_ids } => {
             let b = bucket(bucket_id)?;
@@ -493,10 +478,15 @@ mod tests {
     #[test]
     fn parses_actions_from_the_web_view() {
         let a: Action = serde_json::from_str(
-            r#"{"type":"unlock","bucketId":"00000000-0000-0000-0000-000000000001","paths":["a.blend"],"force":true}"#,
+            r#"{"type":"commit","bucketId":"00000000-0000-0000-0000-000000000001","message":"sky"}"#,
         )
         .expect("parse");
-        assert!(matches!(a, Action::Unlock { force: true, .. }));
+        assert!(matches!(a, Action::Commit { .. }));
+        // Locks are gone: every bucket has one owner.
+        assert!(serde_json::from_str::<Action>(
+            r#"{"type":"lock","bucketId":"00000000-0000-0000-0000-000000000001","paths":["a.blend"]}"#
+        )
+        .is_err());
         let p: Action = serde_json::from_str(r#"{"type":"push"}"#).expect("parse");
         assert!(matches!(p, Action::Push));
         let step: Action = serde_json::from_str(

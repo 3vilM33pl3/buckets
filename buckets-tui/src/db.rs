@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use buckets::errors::BucketError;
-use buckets::postgres_db::get_database;
+use buckets::db::get_read_database as get_database;
 use uuid::Uuid;
 
 use crate::model::{
@@ -269,4 +269,47 @@ pub async fn semantic_search(query: &str) -> Result<Vec<SemanticResult>, BucketE
             }
         })
         .collect())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use buckets::db::{prepare_database, DatabaseManager};
+
+    /// Every query the TUI runs works against a fresh repository database,
+    /// opened read only.
+    #[tokio::test]
+    async fn every_view_reads_a_repository() {
+        let dir = tempfile::tempdir().unwrap();
+        let buckets_dir = dir.path().join(".buckets");
+        std::fs::create_dir_all(&buckets_dir).unwrap();
+        let path = prepare_database(&buckets_dir).unwrap();
+        let (a, b, commit) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        {
+            let db = DatabaseManager::open(&path).unwrap();
+            db.batch_execute(&format!(
+                "INSERT INTO buckets (id, name, path) VALUES ('{a}', 'art', 'art'), ('{b}', 'code', 'code');
+                 INSERT INTO commits (id, bucket_id, message) VALUES ('{commit}', '{a}', 'first');
+                 INSERT INTO files (commit_id, file_path, hash) VALUES ('{commit}', 'a.png', 'abc');
+                 INSERT INTO expectations (bucket_id, target_bucket_id, description, status)
+                     VALUES ('{a}', '{b}', 'a shader', 'pending');
+                 INSERT INTO pebbles (description, origin_bucket_id, current_bucket_id, status)
+                     VALUES ('a shader', '{a}', '{b}', 'active');"
+            ))
+            .await
+            .unwrap();
+        }
+        std::env::set_current_dir(dir.path()).unwrap();
+
+        assert_eq!(fetch_buckets().await.unwrap().len(), 2);
+        assert_eq!(fetch_commits(a).await.unwrap().len(), 1);
+        assert_eq!(fetch_files(commit).await.unwrap().len(), 1);
+        assert_eq!(fetch_expectations().await.unwrap().len(), 1);
+        assert_eq!(fetch_expectations_for_bucket(b).await.unwrap().len(), 1);
+        assert_eq!(fetch_pebbles().await.unwrap().len(), 1);
+        assert_eq!(fetch_pebbles_for_bucket(b).await.unwrap().len(), 1);
+        let graph = fetch_graph_data().await.unwrap();
+        assert_eq!((graph.nodes.len(), graph.edges.len()), (2, 1));
+    }
 }

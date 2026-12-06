@@ -3,12 +3,11 @@ use crate::commands::BucketCommand;
 use crate::data::bucket::{Bucket, BucketTrait};
 use crate::data::holder;
 use crate::errors::BucketError;
-use crate::postgres_db::get_database;
+use crate::db::get_database;
 use crate::utils::checks;
 use crate::utils::checks::{find_directory_in_parents, is_valid_bucket};
 use crate::utils::runtime::RuntimeManager;
 use crate::CURRENT_DIR;
-use tokio_postgres::types::ToSql;
 use uuid::Uuid;
 
 /// Create a new bucket
@@ -54,12 +53,12 @@ impl BucketCommand for Create {
                 .to_str()
                 .ok_or_else(|| BucketError::from("Invalid path string"))?;
 
-            let params: Vec<&(dyn ToSql + Sync)> = vec![bucket_name, &path_str];
+            let owner = crate::data::identity::current_owner();
 
             // Insert and get the new bucket ID in one query
             let rows = db.query(
-                "INSERT INTO buckets (id, name, path) VALUES (uuid_generate_v4(), $1, $2) RETURNING id",
-                &params,
+                "INSERT INTO buckets (name, path, owner) VALUES ($1, $2, $3) RETURNING id",
+                &[bucket_name, &path_str, &owner],
             ).await.map_err(|e| {
                 BucketError::from(format!("Error inserting into database: {}", e).as_str())
             })?;

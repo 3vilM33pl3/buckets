@@ -59,7 +59,7 @@ fn main() -> Result<(), String> {
     }
     let out: Value = json!({
         "status": {
-            "repo": session.info(), "error": null, "me": buckets::data::lock::current_owner(),
+            "repo": session.info(), "error": null, "me": buckets::data::identity::current_owner(),
             "recent": [root.display().to_string()], "cli": { "path": "buckets", "version": "dev" },
             "settings": { "recent": [], "cliPath": null, "similarityCheck": false, "theme": "dark", "openNext": null },
             "open": std::env::var("BUCKETS_OPEN").ok()

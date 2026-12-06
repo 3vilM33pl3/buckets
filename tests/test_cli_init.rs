@@ -14,7 +14,8 @@ mod tests {
     ///
     /// `.buckets/config` file created.
     ///
-    /// `.buckets/buckets.db` database created.
+    /// `.buckets/buckets.duckdb` database created, with no database server,
+    /// options or login needed.
     ///
     #[test]
     #[serial]
@@ -38,13 +39,12 @@ mod tests {
         assert!(repo_dot_buckets_dir.exists());
         assert!(repo_dot_buckets_dir.is_dir());
 
-        let repo_config_file = repo_dot_buckets_dir.join("db_config.toml");
-        assert!(repo_config_file.exists());
-        assert!(repo_config_file.is_file());
+        assert!(repo_dot_buckets_dir.join("buckets.duckdb").is_file());
+        assert!(!repo_dot_buckets_dir.join("db_config.toml").exists());
 
         let config_contents = std::fs::read_to_string(repo_dot_buckets_dir.join("config"))
             .expect("Failed to read config");
-        assert!(config_contents.contains("database_type = \"PostgreSQL\""));
+        assert!(config_contents.contains("database_type = \"DuckDB\""));
     }
 
     fn test_database_or_skip() -> Option<TestDatabase> {

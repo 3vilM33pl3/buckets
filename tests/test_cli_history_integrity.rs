@@ -2,7 +2,7 @@
 
 mod common;
 
-/// End-to-end checks for commit history, rollback, revert, locks, stash and
+/// End-to-end checks for commit history, rollback, revert, stash and
 /// push/pull, run against a real PostgreSQL container.
 #[cfg(test)]
 mod tests {
@@ -151,41 +151,6 @@ mod tests {
 
     #[test]
     #[serial]
-    fn locks_block_other_owners_from_committing() {
-        let Some(fx) = fixture_or_skip() else { return };
-        let b = fx.bucket_dir.clone();
-        fs::write(b.join("L_Island.umap"), "m1").unwrap();
-        buckets(&b, &["commit", "map"]).success();
-
-        let mut lock = assert_cmd::Command::cargo_bin("buckets").unwrap();
-        lock.current_dir(&b)
-            .env("BUCKETS_USER", "agent-a")
-            .args(["lock", "L_Island.umap"])
-            .assert()
-            .success();
-
-        let locks = json(&b, &["locks", "--json"]);
-        assert_eq!(locks[0]["owner"], "agent-a");
-
-        fs::write(b.join("L_Island.umap"), "m2").unwrap();
-        buckets(&b, &["commit", "not mine"])
-            .failure()
-            .stderr(predicates::str::contains("locked by someone else"));
-        buckets(&b, &["unlock", "L_Island.umap"]).failure();
-
-        let mut commit = assert_cmd::Command::cargo_bin("buckets").unwrap();
-        commit
-            .current_dir(&b)
-            .env("BUCKETS_USER", "agent-a")
-            .args(["commit", "mine"])
-            .assert()
-            .success();
-        buckets(&b, &["unlock", "--force", "L_Island.umap"]).success();
-        assert_eq!(json(&b, &["locks", "--json"]), serde_json::json!([]));
-    }
-
-    #[test]
-    #[serial]
     fn stash_saves_and_restores_changes() {
         let Some(fx) = fixture_or_skip() else { return };
         let b = fx.bucket_dir.clone();
@@ -286,33 +251,6 @@ mod tests {
         );
         buckets(&b, &["pull", "--force"]).success();
         assert_eq!(fs::read_to_string(b.join("a.uasset")).unwrap(), "a2");
-    }
-
-    #[test]
-    #[serial]
-    fn lock_paths_with_dot_dot_still_block_other_owners() {
-        let Some(fx) = fixture_or_skip() else { return };
-        let b = fx.bucket_dir.clone();
-        fs::create_dir_all(b.join("subdir")).unwrap();
-        fs::write(b.join("model.blend"), "m1").unwrap();
-        buckets(&b, &["commit", "base"]).success();
-
-        let mut lock = assert_cmd::Command::cargo_bin("buckets").unwrap();
-        lock.current_dir(&b)
-            .env("BUCKETS_USER", "agent-a")
-            .args(["lock", "subdir/../model.blend"])
-            .assert()
-            .success();
-        assert_eq!(
-            json(&b, &["locks", "--json"])[0]["file_path"],
-            "model.blend"
-        );
-
-        fs::write(b.join("model.blend"), "m2").unwrap();
-        buckets(&b, &["commit", "not mine"])
-            .failure()
-            .stderr(predicates::str::contains("locked by someone else"));
-        buckets(&b, &["lock", "../outside.txt"]).failure();
     }
 
     #[test]

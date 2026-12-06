@@ -3,7 +3,7 @@ use crate::commands::BucketCommand;
 use crate::data::bucket::{Bucket, BucketTrait};
 use crate::data::pebble::Pebble;
 use crate::errors::BucketError;
-use crate::postgres_db::get_database;
+use crate::db::get_database;
 use crate::utils::runtime::RuntimeManager;
 use crate::CURRENT_DIR;
 use dialoguer::console::style;

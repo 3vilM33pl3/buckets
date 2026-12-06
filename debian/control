@@ -21,6 +21,5 @@ Description: CLI tool for game asset and expectation management
   - Bucket-based workflow management
   - File integrity checking with BLAKE3 hashing
   - Compression support with zstd
-  - Embedded PostgreSQL database backend
-  - Async operations with connection pooling
-  - Support for external PostgreSQL servers
+  - Embedded DuckDB database per repository: no server, setup or login
+  - Expectations between buckets, with duplicate detection

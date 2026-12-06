@@ -13,7 +13,7 @@ const INSTRUCTIONS: &str = "Tools for Buckets, a version control system for game
 A repository holds buckets (folders under version control, which can sit inside other buckets) \
 and expectations between buckets (asked, in progress, delivered, met or blocked). \
 Every tool takes an optional 'path': the directory to run in. Commands about the current bucket \
-(status details, history, commit, locks, stash, revert, rollback) need a path inside that bucket's \
+(status details, history, commit, stash, revert, rollback) need a path inside that bucket's \
 folder; repository-wide commands work from anywhere in the repository. Results are the CLI's JSON output.";
 
 pub struct Server<R: Runner> {

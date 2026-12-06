@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 use crate::data::commit::{Commit as CommitData, CommitStatus, CommittedFile};
 use crate::errors::BucketError;
-use crate::postgres_db::{get_database, DatabaseManager};
+use crate::db::{get_database, DatabaseManager};
 
 #[derive(Clone, Debug)]
 pub struct CommitRow {
@@ -209,7 +209,7 @@ pub async fn referenced_hashes(
         .query(
             "SELECT DISTINCT f.hash FROM files f
              JOIN commits c ON f.commit_id = c.id
-             WHERE c.bucket_id = ANY($1)",
+             WHERE list_contains($1::UUID[], c.bucket_id)",
             &[&ids],
         )
         .await?;

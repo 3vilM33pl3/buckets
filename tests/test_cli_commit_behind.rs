@@ -62,6 +62,7 @@ mod tests {
 
     #[test]
     #[serial]
+    #[ignore = "two copies no longer share one database; returns with the sync server"]
     fn commit_refuses_when_behind_until_pulled() {
         let db = match TestDatabase::new() {
             Ok(db) => db,

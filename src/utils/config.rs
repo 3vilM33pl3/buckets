@@ -1,9 +1,8 @@
 use crate::errors::BucketError;
-use crate::postgres_db::TlsConfig;
 use crate::utils::checks::find_directory_in_parents;
 use serde::{Deserialize, Serialize};
-use std::fs::{self, File};
-use std::io::{Read, Write};
+use std::fs::File;
+use std::io::Read;
 use std::path::PathBuf;
 use toml::Value;
 
@@ -29,7 +28,7 @@ fn get_string_with_fallback(value: &Value, nested: &[&str], flat: &str) -> Optio
 }
 
 fn default_database_type() -> String {
-    "PostgreSQL".to_string()
+    "DuckDB".to_string()
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -39,7 +38,6 @@ pub struct RepositoryConfig {
     pub ntp_server: String,
     pub ip_check: String,
     pub url_check: String,
-    pub postgresql_connection: Option<String>,
 }
 
 impl RepositoryConfig {
@@ -59,27 +57,19 @@ impl RepositoryConfig {
         let value = load_toml_value(&config_path)?;
         let mut config = RepositoryConfig {
             database_type: get_string_at_path(&value, &["database_type"])
-                .unwrap_or_else(|| "PostgreSQL".to_string()),
+                .unwrap_or_else(default_database_type),
             ntp_server: get_string_with_fallback(&value, &["network", "ntp_server"], "ntp_server")
                 .unwrap_or_else(|| "pool.ntp.org".to_string()),
             ip_check: get_string_with_fallback(&value, &["network", "ip_check"], "ip_check")
                 .unwrap_or_else(|| "8.8.8.8".to_string()),
             url_check: get_string_with_fallback(&value, &["network", "url_check"], "url_check")
                 .unwrap_or_else(|| "api.ipify.org".to_string()),
-            postgresql_connection: get_string_with_fallback(
-                &value,
-                &["database", "postgresql_connection"],
-                "postgresql_connection",
-            ),
         };
 
         // Override with global config values if available and requested
         if use_global {
             if let Ok(global_config) = GlobalConfig::load() {
                 config.ntp_server = global_config.ntp_server;
-                if global_config.postgresql_connection.is_some() {
-                    config.postgresql_connection = global_config.postgresql_connection;
-                }
             }
         }
 
@@ -103,20 +93,16 @@ impl RepositoryConfig {
     /// Create default config with option to use global config or not
     fn default_with_global_config(use_global: bool) -> Self {
         let mut config = RepositoryConfig {
-            database_type: "PostgreSQL".to_string(),
+            database_type: default_database_type(),
             ntp_server: "pool.ntp.org".to_string(),
             ip_check: "8.8.8.8".to_string(),
             url_check: "api.ipify.org".to_string(),
-            postgresql_connection: None,
         };
 
         // Override with global config values if available and requested
         if use_global {
             if let Ok(global_config) = GlobalConfig::load() {
                 config.ntp_server = global_config.ntp_server;
-                if global_config.postgresql_connection.is_some() {
-                    config.postgresql_connection = global_config.postgresql_connection;
-                }
             }
         }
 
@@ -139,13 +125,12 @@ mod tests {
     /// Helper to write a default config file (same as Init::create_config_file_no_global)
     fn write_default_config(buckets_dir: &std::path::Path) {
         let config = crate::config::Config {
-            database_type: "PostgreSQL".to_string(),
+            database_type: "DuckDB".to_string(),
             network: crate::config::NetworkConfig {
                 ntp_server: "pool.ntp.org".to_string(),
                 ip_check: "8.8.8.8".to_string(),
                 url_check: "api.ipify.org".to_string(),
             },
-            database: None,
         };
         let toml_content = toml::to_string(&config).expect("Failed to serialize config");
         fs::create_dir_all(buckets_dir).expect("Failed to create .buckets dir");
@@ -168,7 +153,7 @@ mod tests {
         assert_eq!(config.ip_check, "8.8.8.8");
         assert_eq!(config.ntp_server, "pool.ntp.org");
         assert_eq!(config.url_check, "api.ipify.org");
-        assert_eq!(config.postgresql_connection, None);
+        assert_eq!(config.database_type, "DuckDB");
     }
 
     #[test]
@@ -177,7 +162,7 @@ mod tests {
         assert_eq!(config.ntp_server, "pool.ntp.org");
         assert_eq!(config.ip_check, "8.8.8.8");
         assert_eq!(config.url_check, "api.ipify.org");
-        assert_eq!(config.postgresql_connection, None);
+        assert_eq!(config.database_type, "DuckDB");
     }
 
     #[test]
@@ -199,7 +184,6 @@ mod tests {
 ntp_server = "custom.ntp.server"
 ip_check = "1.1.1.1"
 url_check = "custom.check.url"
-postgresql_connection = "postgresql://test:test@localhost:5432/test"
 "#;
         let config: RepositoryConfig =
             toml::from_str(toml_content).expect("Failed to deserialize config");
@@ -207,10 +191,7 @@ postgresql_connection = "postgresql://test:test@localhost:5432/test"
         assert_eq!(config.ntp_server, "custom.ntp.server");
         assert_eq!(config.ip_check, "1.1.1.1");
         assert_eq!(config.url_check, "custom.check.url");
-        assert_eq!(
-            config.postgresql_connection,
-            Some("postgresql://test:test@localhost:5432/test".to_string())
-        );
+        assert_eq!(config.database_type, "DuckDB");
     }
 
     #[test]
@@ -269,7 +250,7 @@ postgresql_connection = "postgresql://test:test@localhost:5432/test"
         assert_eq!(config.ip_check, "8.8.8.8");
         assert_eq!(config.ntp_server, "pool.ntp.org");
         assert_eq!(config.url_check, "api.ipify.org");
-        assert_eq!(config.postgresql_connection, None);
+        assert_eq!(config.database_type, "DuckDB");
         Ok(())
     }
 
@@ -288,9 +269,9 @@ postgresql_connection = "postgresql://test:test@localhost:5432/test"
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct GlobalConfig {
     pub ntp_server: String,
+    /// Connection string of the PostgreSQL database older versions used.
+    /// Only read, by `buckets import-postgres`.
     pub postgresql_connection: Option<String>,
-    #[serde(skip)]
-    pub tls: Option<TlsConfig>,
 }
 
 impl GlobalConfig {
@@ -313,9 +294,6 @@ impl GlobalConfig {
 
         let value = load_toml_value(&config_path)?;
 
-        // Parse [database.tls] section
-        let tls = Self::parse_tls_from_value(&value);
-
         Ok(Self {
             ntp_server: get_string_with_fallback(&value, &["network", "ntp_server"], "ntp_server")
                 .unwrap_or_else(|| "pool.ntp.org".to_string()),
@@ -324,46 +302,7 @@ impl GlobalConfig {
                 &["database", "postgresql_connection"],
                 "postgresql_connection",
             ),
-            tls,
         })
-    }
-
-    fn parse_tls_from_value(value: &Value) -> Option<TlsConfig> {
-        let ca_cert = get_string_at_path(value, &["database", "tls", "ca_cert"]);
-        let client_cert = get_string_at_path(value, &["database", "tls", "client_cert"]);
-        let client_key = get_string_at_path(value, &["database", "tls", "client_key"]);
-
-        if ca_cert.is_some() || client_cert.is_some() || client_key.is_some() {
-            Some(TlsConfig {
-                ca_cert,
-                client_cert,
-                client_key,
-            })
-        } else {
-            None
-        }
-    }
-
-    pub fn save(&self) -> Result<(), BucketError> {
-        let config_path = Self::config_path()?;
-
-        // Create parent directory if it doesn't exist
-        if let Some(parent) = config_path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-
-        let content = toml::to_string_pretty(&self.to_toml_value()).map_err(|e| {
-            BucketError::IoError(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                format!("Failed to serialize global config: {}", e),
-            ))
-        })?;
-
-        let mut file = File::create(&config_path)?;
-        file.write_all(content.as_bytes())?;
-        file.flush()?;
-
-        Ok(())
     }
 }
 
@@ -372,50 +311,6 @@ impl Default for GlobalConfig {
         Self {
             ntp_server: "pool.ntp.org".to_string(),
             postgresql_connection: None,
-            tls: None,
         }
-    }
-}
-
-impl GlobalConfig {
-    fn to_toml_value(&self) -> Value {
-        let mut root = toml::map::Map::new();
-
-        let mut network = toml::map::Map::new();
-        network.insert(
-            "ntp_server".to_string(),
-            Value::String(self.ntp_server.clone()),
-        );
-        root.insert("network".to_string(), Value::Table(network));
-
-        let mut database = toml::map::Map::new();
-        if let Some(connection) = &self.postgresql_connection {
-            database.insert(
-                "postgresql_connection".to_string(),
-                Value::String(connection.clone()),
-            );
-        }
-
-        if let Some(tls) = &self.tls {
-            let mut tls_table = toml::map::Map::new();
-            if let Some(ca) = &tls.ca_cert {
-                tls_table.insert("ca_cert".to_string(), Value::String(ca.clone()));
-            }
-            if let Some(cert) = &tls.client_cert {
-                tls_table.insert("client_cert".to_string(), Value::String(cert.clone()));
-            }
-            if let Some(key) = &tls.client_key {
-                tls_table.insert("client_key".to_string(), Value::String(key.clone()));
-            }
-            if !tls_table.is_empty() {
-                database.insert("tls".to_string(), Value::Table(tls_table));
-            }
-        }
-
-        if !database.is_empty() {
-            root.insert("database".to_string(), Value::Table(database));
-        }
-
-        Value::Table(root)
     }
 }

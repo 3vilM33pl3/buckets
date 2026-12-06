@@ -13,6 +13,10 @@ pub struct ServerArgs {
     #[arg(long, default_value_t = 3000)]
     pub port: u16,
 
+    /// Repository to serve (any folder inside it)
+    #[arg(long, default_value = ".")]
+    pub repo: std::path::PathBuf,
+
     /// Enable verbose logging
     #[arg(short, long)]
     pub verbose: bool,

@@ -205,7 +205,7 @@ impl Status {
     }
 
     async fn query_buckets_async(&self) -> Result<Vec<Bucket>, BucketError> {
-        let db = crate::postgres_db::get_database().await?;
+        let db = crate::db::get_database().await?;
 
         let rows = db
             .query(

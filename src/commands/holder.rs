@@ -10,7 +10,7 @@ use crate::args::{HolderAction, HolderCommand};
 use crate::commands::BucketCommand;
 use crate::data::holder::{self, BucketRef};
 use crate::errors::BucketError;
-use crate::postgres_db::get_database;
+use crate::db::get_database;
 use crate::utils::runtime::RuntimeManager;
 
 pub struct Holder {

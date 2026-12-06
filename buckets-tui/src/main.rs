@@ -33,8 +33,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     init_logging(verbose);
 
-    // Bootstrap database
-    buckets::bootstrap::bootstrap_database()?;
+    // Create or upgrade the repository database, then only read from it so
+    // the CLI can keep writing while the TUI is open.
+    let current_dir = std::env::current_dir()?;
+    let buckets_dir = buckets::utils::utils::find_bucket_repo(&current_dir)
+        .ok_or("Not in a buckets repository")?;
+    buckets::db::prepare_database(&buckets_dir)?;
 
     // Setup terminal
     enable_raw_mode()?;

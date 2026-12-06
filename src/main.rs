@@ -13,13 +13,13 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 mod args;
-mod bootstrap;
 mod commands;
 mod config;
 mod data;
-mod database;
+// Shared with the library; the binary does not use every helper.
+#[allow(dead_code)]
+mod db;
 mod errors;
-mod postgres_db;
 #[cfg(test)]
 mod test_support;
 mod utils;
@@ -75,7 +75,9 @@ fn main() -> ExitCode {
 
 fn dispatch() -> Result<(), BucketError> {
     if command_requires_repository(&ARGS.command) {
-        bootstrap::bootstrap_database()?;
+        // Open (or create) the repository database up front, so a busy or
+        // missing repository is reported before the command starts.
+        db::get_database_sync()?;
     }
 
     match &ARGS.command {
@@ -87,9 +89,6 @@ fn dispatch() -> Result<(), BucketError> {
         Command::Rollback(command) => commands::rollback::Rollback::new(command).execute()?,
         Command::Stash(command) => commands::stash::Stash::new(command).execute()?,
         // Locks and remote store
-        Command::Lock(command) => commands::lock::Lock::new(command).execute()?,
-        Command::Unlock(command) => commands::lock::Unlock::new(command).execute()?,
-        Command::Locks(command) => commands::lock::Locks::new(command).execute()?,
         Command::Remote(command) => commands::remote::Remote::new(command).execute()?,
         Command::Push(command) => commands::remote::Push::new(command).execute()?,
         Command::Pull(command) => commands::remote::Pull::new(command).execute()?,
@@ -108,7 +107,6 @@ fn dispatch() -> Result<(), BucketError> {
         Command::Holder(command) => commands::holder::Holder::new(command).execute()?,
         Command::Schema(command) => commands::schema::Schema::new(command).execute()?,
         // Global commands
-        Command::Setup(command) => commands::setup::Setup::new(command).execute()?,
         Command::Config(command) => commands::config::Config::new(command).execute()?,
         Command::Doctor(command) => commands::doctor::Doctor::new(command).execute()?,
         Command::Completions(command) => {
@@ -122,7 +120,6 @@ fn dispatch() -> Result<(), BucketError> {
 fn command_requires_repository(command: &Command) -> bool {
     match command {
         Command::Init(_)
-        | Command::Setup(_)
         | Command::Schema(_)
         | Command::Completions(_)
         | Command::Config(_)

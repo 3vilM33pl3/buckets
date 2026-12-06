@@ -3,12 +3,10 @@
 
 //! Buckets library - shared types and database access for the buckets CLI and TUI.
 
-pub mod bootstrap;
 pub mod config;
 pub mod data;
-pub mod database;
+pub mod db;
 pub mod errors;
-pub mod postgres_db;
 pub mod utils;
 pub mod world;
 

@@ -703,7 +703,6 @@ function bucketCard(n, m, ctx, dim) {
   const sel = ctx.selected === n.id;
   const style = `left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px;--c:${c}`;
   const changes = b.changes.added + b.changes.modified + b.changes.deleted;
-  const locks = ctx.board.locks.filter((l) => l.bucketId === n.id);
   const direct = m.directHolders(n.id);
   const where = m.flat ? `<span class="mono">${esc(ctx.repoName)}/${esc(b.path)}</span>`
     : direct.length ? `${memberDots(n.id, m)}<span>in ${direct.length} bucket${direct.length === 1 ? '' : 's'}</span>` : '<span>top level</span>';
@@ -718,7 +717,6 @@ function bucketCard(n, m, ctx, dim) {
   }
   const pills = [];
   if (ctx.show.uncommitted) pills.push(changes ? `<span class="pill modified">${changes} uncommitted</span>` : '<span class="pill plain">Clean</span>');
-  if (ctx.show.locks && locks.length) pills.push(`<span class="pill lock">${icon('lock', 'sm')}${locks.length}</span>`);
   if (level !== 'files') pills.push(`<span class="pill plain">${b.fileCount} file${b.fileCount === 1 ? '' : 's'}</span>`);
   const own = ctx.board.expectations.filter((e) => e.bucketId === n.id && !e.fromBucketId);
   const ownLine = own.length ? `<div class="own" title="${esc(own.map((e) => e.description).join('\n'))}">${icon('flag', 'sm')}<span class="ellipsis">own goal: ${esc(own[0].description)}</span></div>` : '';
@@ -734,7 +732,6 @@ function bucketCard(n, m, ctx, dim) {
         return `<div class="cf ${delivering.has(f.path) ? 'out' : ''}" data-act="map-file" data-id="${n.id}" data-path="${esc(f.path)}" title="${esc(f.path)}">
           <span class="sw" style="--k:${kindColor(f.path)}">${thumb(n.id, f, ctx)}</span>
           <span class="ellipsis grow">${esc(name)}</span>
-          ${f.lock && ctx.show.locks ? `<span class="lk" title="Locked by ${esc(f.lock.owner)}">${icon('lock', 'sm')}</span>` : ''}
           <span class="fs ${st}">${{ committed: '', delivered: 'delivered', new: 'new', modified: 'modified', deleted: 'deleted' }[st] || ''}</span></div>`;
       }).join('')}${list.length > 9 ? `<div class="cf more">+${list.length - 9} more</div>` : ''}${list.length ? '' : '<div class="cf more">No files yet</div>'}</div>`;
     }
@@ -772,8 +769,7 @@ export function holderStats(id, m, board) {
   const done = exps.filter((e) => ['delivered', 'met'].includes(stateOf(e))).length;
   const blocked = exps.filter((e) => stateOf(e) === 'blocked').length;
   const uncommitted = [...inside].reduce((s, l) => { const b = m.byId.get(l); return s + (b ? b.changes.added + b.changes.modified + b.changes.deleted : 0); }, 0);
-  const locks = board.locks.filter((l) => inside.has(l.bucketId)).length;
-  return { n: inside.size, total: exps.length, done, blocked, uncommitted, locks };
+  return { n: inside.size, total: exps.length, done, blocked, uncommitted };
 }
 
 function holderCard(n, m, ctx, dim) {
@@ -783,7 +779,6 @@ function holderCard(n, m, ctx, dim) {
   const pct = s.total ? Math.round((s.done / s.total) * 100) : 0;
   const bits = [`${s.n} bucket${s.n === 1 ? '' : 's'}`];
   if (s.uncommitted) bits.push(`${s.uncommitted} uncommitted`);
-  if (s.locks) bits.push(`${s.locks} lock${s.locks === 1 ? '' : 's'}`);
   if (s.blocked) bits.push(`${s.blocked} blocked`);
   if (n.type === 'lane-head') {
     return `<div class="lane-head ${sel ? 'sel' : ''}" style="left:${n.x}px;top:${n.y}px;width:${n.w}px;--c:${m.colors[n.id]}" data-act="map-select" data-id="${n.id}">

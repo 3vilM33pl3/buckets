@@ -125,22 +125,11 @@ pub struct PebbleInfo {
 
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
-pub struct LockInfo {
-    pub bucket_id: Uuid,
-    pub path: String,
-    pub owner: String,
-    pub created_at: String,
-    pub mine: bool,
-}
-
-#[derive(Serialize, Clone, Debug)]
-#[serde(rename_all = "camelCase")]
 pub struct Board {
     pub buckets: Vec<BucketCard>,
     pub memberships: Vec<Membership>,
     pub expectations: Vec<ExpectationInfo>,
     pub pebbles: Vec<PebbleInfo>,
-    pub locks: Vec<LockInfo>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -154,7 +143,6 @@ pub struct FileEntry {
     pub hash: Option<String>,
     /// Hash in the latest commit (None when new).
     pub committed_hash: Option<String>,
-    pub lock: Option<LockInfo>,
 }
 
 #[derive(Serialize, Clone, Debug)]

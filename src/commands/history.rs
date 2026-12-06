@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use crate::args::HistoryCommand;
 use crate::data::bucket::BucketTrait;
 use crate::errors::BucketError;
-use crate::postgres_db::get_database;
+use crate::db::get_database;
 use crate::utils::runtime::RuntimeManager;
 use uuid::Uuid;
 
@@ -122,7 +122,7 @@ fn display_commit_history(commits: &[CommitRecord]) {
 mod tests {
     use super::*;
     use crate::args::HistoryCommand;
-    use crate::postgres_db::reset_database_for_tests;
+    use crate::db::reset_database_for_tests;
     use crate::test_support::docker::{
         create_bucket_for_tests, ensure_database_initialized, TestDatabase,
     };

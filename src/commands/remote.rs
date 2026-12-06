@@ -20,7 +20,7 @@ use crate::commands::BucketCommand;
 use crate::data::bucket::{read_bucket_info, Bucket, BucketTrait};
 use crate::data::manifest::{known_hashes_by_path, load_commit_with_store, referenced_hashes};
 use crate::errors::BucketError;
-use crate::postgres_db::get_database;
+use crate::db::get_database;
 use crate::utils::head;
 use crate::utils::object_store::{
     is_safe_relative, remove_file_and_prune, unsafe_path_error, write_atomically, ObjectStore,

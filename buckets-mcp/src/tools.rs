@@ -229,16 +229,6 @@ pub fn all() -> Vec<Tool> {
             build: |_| Line::new(&["stats"]).done(),
         },
         Tool {
-            name: "buckets_locks",
-            title: "List file locks",
-            description: "List the locked files in the current bucket and who holds each lock.",
-            properties: no_properties,
-            required: &[],
-            read_only: true,
-            destructive: false,
-            build: |_| Line::new(&["locks"]).done(),
-        },
-        Tool {
             name: "buckets_holders",
             title: "List holding buckets",
             description: "List the buckets with what they hold and what holds them. A bucket can sit in several buckets at once.",
@@ -304,34 +294,6 @@ pub fn all() -> Vec<Tool> {
                 Line::new(&["commit"])
                     .flag("--force", boolean(a, "force")?)
                     .positional(Some(required_text(a, "message")?))
-                    .done()
-            },
-        },
-        Tool {
-            name: "buckets_lock",
-            title: "Lock files",
-            description: "Lock files in the current bucket so nobody else can commit changes to them.",
-            properties: || json!({"files": string_list("Files to lock, relative to the bucket")}),
-            required: &["files"],
-            read_only: false,
-            destructive: false,
-            build: |a| Line::new(&["lock"]).positionals(required_list(a, "files")?).done(),
-        },
-        Tool {
-            name: "buckets_unlock",
-            title: "Unlock files",
-            description: "Release file locks in the current bucket. With force, breaks a lock someone else holds.",
-            properties: || json!({
-                "files": string_list("Files to unlock, relative to the bucket"),
-                "force": {"type": "boolean", "description": "Break a lock held by someone else"}
-            }),
-            required: &["files"],
-            read_only: false,
-            destructive: false,
-            build: |a| {
-                Line::new(&["unlock"])
-                    .flag("--force", boolean(a, "force")?)
-                    .positionals(required_list(a, "files")?)
                     .done()
             },
         },
@@ -780,6 +742,6 @@ mod tests {
         assert!(line("buckets_commit", json!({})).is_err());
         assert!(line("buckets_commit", json!({"message": 5})).is_err());
         assert!(line("buckets_status", json!({"bogus": 1})).is_err());
-        assert!(line("buckets_lock", json!({"files": []})).is_err());
+        assert!(line("buckets_lock", json!({"files": ["a.blend"]})).is_err());
     }
 }

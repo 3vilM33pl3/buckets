@@ -1,9 +1,10 @@
 use crate::args::DoctorCommand;
 use crate::commands::BucketCommand;
 use crate::errors::BucketError;
-use crate::postgres_db::{create_connection_pool, DatabaseConfig};
+use crate::db::{db_path, DatabaseManager};
 use crate::utils::config::{GlobalConfig, RepositoryConfig};
-use crate::utils::runtime::RuntimeManager;
+use crate::utils::utils::find_bucket_repo;
+use crate::CURRENT_DIR;
 use chrono::Utc;
 use serde_json::json;
 use std::net::{ToSocketAddrs, UdpSocket};
@@ -135,249 +136,58 @@ impl Doctor {
         Ok(())
     }
 
-    /// Resolve connection config (connection string + TLS) from repo or global config
-    fn resolve_db_config(&self) -> Result<(DatabaseConfig, String), BucketError> {
-        if self.args.use_repo {
-            let current_dir = std::env::current_dir().map_err(|e| {
-                BucketError::from(format!("Failed to get current directory: {}", e).as_str())
-            })?;
-
-            // Repositories made by `buckets init` keep their database in
-            // .buckets/db_config.toml (the password stays outside the repository).
-            if let Some(root) = crate::data::holder::repo_root() {
-                if root.join(".buckets").join("db_config.toml").exists() {
-                    let mut db_config = crate::database::get_database_config(&root)?;
-                    if db_config.tls.is_none() {
-                        if let Ok(global) = GlobalConfig::load() {
-                            db_config.tls = global.tls;
-                        }
-                    }
-                    let shown = format!(
-                        "{}@{}:{}/{}",
-                        db_config.username, db_config.host, db_config.port, db_config.database
-                    );
-                    return Ok((db_config, shown));
-                }
+    /// The database of the repository the doctor runs in, with a few facts
+    /// about it. Outside a repository there is nothing to check.
+    fn inspect_database(&self) -> Result<Option<serde_json::Value>, BucketError> {
+        let current_dir = CURRENT_DIR.with(|dir| dir.clone());
+        let Some(buckets_dir) = find_bucket_repo(&current_dir) else {
+            if self.args.use_repo {
+                return Err(BucketError::NotInRepo);
             }
-            match RepositoryConfig::from_file(current_dir) {
-                Ok(config) => {
-                    let conn = config.postgresql_connection.ok_or_else(|| {
-                        BucketError::from("No repository PostgreSQL configuration found")
-                    })?;
-                    let mut db_config = DatabaseConfig::from_url(&conn)?;
-                    // TLS from global config (repo config doesn't carry TLS directly)
-                    if let Ok(global) = GlobalConfig::load() {
-                        db_config.tls = global.tls;
-                    }
-                    Ok((db_config, conn))
-                }
-                Err(_) => Err(BucketError::from("Cannot find repository configuration")),
-            }
-        } else {
-            match GlobalConfig::load() {
-                Ok(global) => {
-                    let conn = global.postgresql_connection.clone().ok_or_else(|| {
-                        BucketError::from("No global PostgreSQL configuration found")
-                    })?;
-                    let mut db_config = DatabaseConfig::from_url(&conn)?;
-                    db_config.tls = global.tls;
-                    Ok((db_config, conn))
-                }
-                Err(_) => Err(BucketError::from("No global configuration found")),
-            }
-        }
-    }
-
-    fn tls_status_string(db_config: &DatabaseConfig) -> &'static str {
-        match &db_config.tls {
-            Some(tls) if tls.is_mtls() => "mTLS",
-            Some(tls) if tls.is_enabled() => "server-verified",
-            _ => "disabled",
-        }
+            return Ok(None);
+        };
+        let path = db_path(&buckets_dir);
+        let start = Instant::now();
+        let db = DatabaseManager::open(&path)?;
+        let schema = db.schema_version()?;
+        let count = |table: &str| -> Result<i64, BucketError> {
+            let rows = crate::utils::runtime::RuntimeManager::block_on(
+                db.query(&format!("SELECT COUNT(*) FROM {}", table), &[]),
+            )?;
+            Ok(rows.first().map(|r| r.get::<_, i64>(0)).unwrap_or(0))
+        };
+        Ok(Some(json!({
+            "status": "passed",
+            "path": path.display().to_string(),
+            "schema_version": schema,
+            "buckets": count("buckets")?,
+            "commits": count("commits")?,
+            "expectations": count("expectations")?,
+            "open_time_ms": start.elapsed().as_millis(),
+        })))
     }
 
     fn test_database_connection(&self) -> Result<(), BucketError> {
-        println!("Database Connection Test");
+        println!("Repository Database Test");
         println!("------------------------");
-
-        let (db_config, connection_string) = self.resolve_db_config()?;
-
-        let source = if self.args.use_repo {
-            "repository"
-        } else {
-            "global"
-        };
-        println!("Using {} configuration", source);
-
-        // Mask password in display
-        let display_conn = self.mask_password(&connection_string);
-        println!("Testing connection: {}", display_conn);
-        println!("TLS: {}", Self::tls_status_string(&db_config));
-
-        let start = Instant::now();
-
-        let schema_result = RuntimeManager::block_on(async {
-            self.test_postgresql_connection_and_schema(&db_config).await
-        })?;
-
-        let duration = start.elapsed();
-        println!("✅ Database connection successful");
-        println!("   Connection time: {}ms", duration.as_millis());
-
-        // Display schema validation results
-        self.display_schema_results(&schema_result)?;
-
-        // Display extension validation results
-        self.display_extension_results(&schema_result)?;
-
+        match self.inspect_database()? {
+            None => println!("Not in a repository: nothing to check."),
+            Some(info) => {
+                println!("✅ Database opens: {}", info["path"].as_str().unwrap_or("?"));
+                println!("   Schema version: {}", info["schema_version"]);
+                println!(
+                    "   {} buckets, {} commits, {} expectations",
+                    info["buckets"], info["commits"], info["expectations"]
+                );
+            }
+        }
         Ok(())
     }
 
     fn test_database_connection_json(&self) -> Result<serde_json::Value, BucketError> {
-        let (db_config, connection_string) = self.resolve_db_config()?;
-
-        let start = Instant::now();
-
-        let schema_result = RuntimeManager::block_on(async {
-            self.test_postgresql_connection_and_schema(&db_config).await
-        })?;
-
-        let duration = start.elapsed();
-
-        let mut result = json!({
-            "status": "passed",
-            "connection_string": self.mask_password(&connection_string),
-            "config_source": if self.args.use_repo { "repository" } else { "global" },
-            "connection_time_ms": duration.as_millis(),
-            "test_timestamp": Utc::now().to_rfc3339(),
-            "tls": Self::tls_status_string(&db_config),
-            "schema_validation": schema_result
-        });
-
-        if schema_result["overall_status"].as_str() == Some("failed") {
-            result["status"] = json!("failed");
-        }
-
-        if schema_result["extensions"]["vector"]["status"].as_str() == Some("failed") {
-            result["status"] = json!("failed");
-        }
-
-        Ok(result)
-    }
-
-    async fn test_postgresql_connection_and_schema(
-        &self,
-        db_config: &DatabaseConfig,
-    ) -> Result<serde_json::Value, BucketError> {
-        let pool = create_connection_pool(db_config)?;
-
-        // Test the connection
-        let client = pool.get().await.map_err(|e| {
-            BucketError::from(format!("Failed to connect to PostgreSQL database: {}", e).as_str())
-        })?;
-
-        // Try to execute a simple query
-        client.execute("SELECT 1", &[]).await.map_err(|e| {
-            BucketError::from(format!("Failed to execute test query: {}", e).as_str())
-        })?;
-
-        // Validate database schema
-        let mut full_result = self.validate_database_schema(&client).await?;
-
-        // Validate extensions
-        let extension_result = self.validate_extensions(&client).await?;
-        full_result["extensions"] = extension_result;
-
-        Ok(full_result)
-    }
-
-    fn display_extension_results(
-        &self,
-        schema_result: &serde_json::Value,
-    ) -> Result<(), BucketError> {
-        let empty_map = serde_json::Map::new();
-        let extensions = schema_result["extensions"]
-            .as_object()
-            .unwrap_or(&empty_map);
-
-        if extensions.is_empty() {
-            return Ok(());
-        }
-
-        println!();
-        println!("Database Extensions");
-        println!("-------------------");
-
-        let vector_installed = extensions["vector"]["installed"].as_bool().unwrap_or(false);
-        let vector_version = extensions["vector"]["version"].as_str().unwrap_or("N/A");
-
-        if vector_installed {
-            println!(
-                "✅ vector extension installed (version: {})",
-                vector_version
-            );
-        } else {
-            println!("❌ vector extension not installed");
-            println!("   Run 'buckets setup' to install it");
-        }
-
-        Ok(())
-    }
-
-    fn display_schema_results(&self, schema_result: &serde_json::Value) -> Result<(), BucketError> {
-        println!();
-        println!("Database Schema Validation");
-        println!("--------------------------");
-
-        let overall_status = schema_result["overall_status"]
-            .as_str()
-            .unwrap_or("unknown");
-        let empty_map = serde_json::Map::new();
-        let tables = schema_result["tables"].as_object().unwrap_or(&empty_map);
-
-        for (table_name, table_info) in tables {
-            let status = table_info["status"].as_str().unwrap_or("unknown");
-            let exists = table_info["exists"].as_bool().unwrap_or(false);
-
-            if exists {
-                let status_icon = if status == "passed" { "✅" } else { "❌" };
-                println!("{} Table '{}': {}", status_icon, table_name, status);
-
-                if let Some(missing_columns) = table_info["missing_columns"].as_array() {
-                    if !missing_columns.is_empty() {
-                        println!("   Missing columns:");
-                        for missing in missing_columns {
-                            if let (Some(name), Some(col_type)) =
-                                (missing["name"].as_str(), missing["type"].as_str())
-                            {
-                                println!("   - {} ({})", name, col_type);
-                            }
-                        }
-                    }
-                }
-
-                if let Some(constraints) = table_info["constraints"].as_array() {
-                    if !constraints.is_empty() {
-                        println!("   Foreign key constraints: {}", constraints.len());
-                    }
-                }
-            } else {
-                println!("❌ Table '{}': does not exist", table_name);
-                if let Some(error) = table_info["error"].as_str() {
-                    println!("   Error: {}", error);
-                }
-            }
-        }
-
-        println!();
-        if overall_status == "passed" {
-            println!("✅ Database schema validation passed");
-        } else {
-            println!("❌ Database schema validation failed");
-            println!("   Consider running database migrations to create/update tables");
-        }
-
-        Ok(())
+        Ok(self
+            .inspect_database()?
+            .unwrap_or_else(|| json!({ "status": "skipped", "reason": "not in a repository" })))
     }
 
     fn test_ntp_server(&self) -> Result<(), BucketError> {
@@ -474,271 +284,6 @@ impl Doctor {
                 }
             }
         }
-    }
-
-    fn mask_password(&self, connection_string: &str) -> String {
-        if connection_string.contains("@") {
-            let parts: Vec<&str> = connection_string.splitn(2, '@').collect();
-            if parts.len() == 2 {
-                let auth_part = parts[0];
-                let host_part = parts[1];
-                if let Some(colon_pos) = auth_part.rfind(':') {
-                    format!("{}:***@{}", &auth_part[..colon_pos], host_part)
-                } else {
-                    connection_string.to_string()
-                }
-            } else {
-                connection_string.to_string()
-            }
-        } else {
-            connection_string.to_string()
-        }
-    }
-
-    async fn validate_database_schema(
-        &self,
-        client: &tokio_postgres::Client,
-    ) -> Result<serde_json::Value, BucketError> {
-        let mut results = json!({
-            "tables": {},
-            "overall_status": "passed"
-        });
-
-        let required_tables = vec!["buckets", "commits", "files", "expectations", "pebbles"];
-        let mut all_valid = true;
-
-        for table_name in required_tables {
-            match self.validate_table_structure(client, table_name).await {
-                Ok(table_result) => {
-                    if table_result["status"] != "passed" {
-                        all_valid = false;
-                    }
-                    results["tables"][table_name] = table_result;
-                }
-                Err(e) => {
-                    all_valid = false;
-                    results["tables"][table_name] = json!({
-                        "status": "failed",
-                        "error": e.to_string(),
-                        "exists": false
-                    });
-                }
-            }
-        }
-
-        if !all_valid {
-            results["overall_status"] = json!("failed");
-        }
-
-        Ok(results)
-    }
-
-    async fn validate_table_structure(
-        &self,
-        client: &tokio_postgres::Client,
-        table_name: &str,
-    ) -> Result<serde_json::Value, BucketError> {
-        // Check if table exists
-        let exists_query = "SELECT EXISTS (
-            SELECT 1 FROM information_schema.tables 
-            WHERE table_schema = 'public' AND table_name = $1
-        )";
-
-        let row = client
-            .query_one(exists_query, &[&table_name])
-            .await
-            .map_err(|e| {
-                BucketError::from(
-                    format!("Failed to check if table '{}' exists: {}", table_name, e).as_str(),
-                )
-            })?;
-
-        let table_exists: bool = row.get(0);
-
-        if !table_exists {
-            return Ok(json!({
-                "status": "failed",
-                "exists": false,
-                "error": format!("Table '{}' does not exist", table_name)
-            }));
-        }
-
-        // Get table columns
-        let columns_query = "
-            SELECT column_name, data_type, is_nullable, column_default
-            FROM information_schema.columns 
-            WHERE table_schema = 'public' AND table_name = $1
-            ORDER BY ordinal_position
-        ";
-
-        let rows = client
-            .query(columns_query, &[&table_name])
-            .await
-            .map_err(|e| {
-                BucketError::from(
-                    format!("Failed to get columns for table '{}': {}", table_name, e).as_str(),
-                )
-            })?;
-
-        let mut columns = Vec::new();
-        for row in rows {
-            let column_name: String = row.get(0);
-            let data_type: String = row.get(1);
-            let is_nullable: String = row.get(2);
-            let column_default: Option<String> = row.get(3);
-
-            columns.push(json!({
-                "name": column_name,
-                "type": data_type,
-                "nullable": is_nullable == "YES",
-                "default": column_default
-            }));
-        }
-
-        // Check for expected columns based on table
-        let expected_columns = self.get_expected_columns(table_name);
-        let mut missing_columns = Vec::new();
-
-        for expected in &expected_columns {
-            let expected_name = expected["name"].as_str().unwrap_or("");
-            let expected_type = expected["type"].as_str().unwrap_or("").to_lowercase();
-
-            if !columns.iter().any(|col| {
-                let col_name = col["name"].as_str().unwrap_or("");
-                let col_type = col["type"].as_str().unwrap_or("").to_lowercase();
-                col_name == expected_name && col_type.contains(&expected_type)
-            }) {
-                missing_columns.push(expected.clone());
-            }
-        }
-
-        // Check foreign key constraints for tables that should have them
-        let mut constraints = Vec::new();
-        if table_name == "commits" || table_name == "files" {
-            let fk_query = "
-                SELECT tc.constraint_name, kcu.column_name, ccu.table_name, ccu.column_name
-                FROM information_schema.table_constraints AS tc 
-                JOIN information_schema.key_column_usage AS kcu
-                    ON tc.constraint_name = kcu.constraint_name
-                    AND tc.table_schema = kcu.table_schema
-                JOIN information_schema.constraint_column_usage AS ccu
-                    ON ccu.constraint_name = tc.constraint_name
-                    AND ccu.table_schema = tc.table_schema
-                WHERE tc.constraint_type = 'FOREIGN KEY'
-                    AND tc.table_name = $1
-                    AND tc.table_schema = 'public'
-            ";
-
-            let fk_rows = client.query(fk_query, &[&table_name]).await.map_err(|e| {
-                BucketError::from(
-                    format!(
-                        "Failed to get foreign keys for table '{}': {}",
-                        table_name, e
-                    )
-                    .as_str(),
-                )
-            })?;
-
-            for row in fk_rows {
-                let constraint_name: String = row.get(0);
-                let column_name: String = row.get(1);
-                let referenced_table: String = row.get(2);
-                let referenced_column: String = row.get(3);
-
-                constraints.push(json!({
-                    "name": constraint_name,
-                    "column": column_name,
-                    "references": format!("{}.{}", referenced_table, referenced_column)
-                }));
-            }
-        }
-
-        let status = if missing_columns.is_empty() {
-            "passed"
-        } else {
-            "failed"
-        };
-
-        Ok(json!({
-            "status": status,
-            "exists": true,
-            "columns": columns,
-            "missing_columns": missing_columns,
-            "constraints": constraints
-        }))
-    }
-
-    fn get_expected_columns(&self, table_name: &str) -> Vec<serde_json::Value> {
-        match table_name {
-            "buckets" => vec![
-                json!({"name": "id", "type": "uuid"}),
-                json!({"name": "name", "type": "text"}),
-                json!({"name": "path", "type": "text"}),
-                json!({"name": "created_at", "type": "timestamp"}),
-            ],
-            "commits" => vec![
-                json!({"name": "id", "type": "uuid"}),
-                json!({"name": "bucket_id", "type": "uuid"}),
-                json!({"name": "message", "type": "text"}),
-                json!({"name": "created_at", "type": "timestamp"}),
-            ],
-            "files" => vec![
-                json!({"name": "id", "type": "uuid"}),
-                json!({"name": "commit_id", "type": "uuid"}),
-                json!({"name": "file_path", "type": "text"}),
-                json!({"name": "hash", "type": "text"}),
-            ],
-            "expectations" => vec![
-                json!({"name": "id", "type": "uuid"}),
-                json!({"name": "bucket_id", "type": "uuid"}),
-                json!({"name": "target_bucket_id", "type": "uuid"}),
-                json!({"name": "description", "type": "text"}),
-                json!({"name": "status", "type": "text"}),
-                json!({"name": "created_at", "type": "timestamp"}),
-                json!({"name": "embedding", "type": "user-defined"}),
-            ],
-            "pebbles" => vec![
-                json!({"name": "id", "type": "uuid"}),
-                json!({"name": "description", "type": "text"}),
-                json!({"name": "origin_bucket_id", "type": "uuid"}),
-                json!({"name": "current_bucket_id", "type": "uuid"}),
-                json!({"name": "original_pebble_id", "type": "uuid"}),
-                json!({"name": "created_via_expectation_id", "type": "uuid"}),
-                json!({"name": "status", "type": "text"}),
-                json!({"name": "created_at", "type": "timestamp"}),
-            ],
-            _ => vec![],
-        }
-    }
-
-    async fn validate_extensions(
-        &self,
-        client: &tokio_postgres::Client,
-    ) -> Result<serde_json::Value, BucketError> {
-        let query = "
-            SELECT extname, extversion
-            FROM pg_extension
-            WHERE extname = 'vector'
-        ";
-
-        let rows = client.query(query, &[]).await.map_err(|e| {
-            BucketError::from(format!("Failed to query extensions: {}", e).as_str())
-        })?;
-
-        let (installed, version) = if let Some(row) = rows.first() {
-            let version: String = row.get(1);
-            (true, version)
-        } else {
-            (false, "N/A".to_string())
-        };
-
-        Ok(json!({
-            "vector": {
-                "status": if installed { "passed" } else { "failed" },
-                "installed": installed,
-                "version": version
-            }
-        }))
     }
 }
 

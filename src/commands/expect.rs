@@ -5,7 +5,7 @@ use crate::data::expectation::Expectation;
 use crate::data::holder;
 use crate::data::pebble::Pebble;
 use crate::errors::BucketError;
-use crate::postgres_db::get_database;
+use crate::db::get_database;
 use crate::utils::embeddings::EmbeddingGenerator;
 use crate::utils::runtime::RuntimeManager;
 use crate::CURRENT_DIR;
@@ -114,7 +114,7 @@ impl BucketCommand for Expect {
             info!("Expectation created: {}", expectation.id);
             db.execute(
                 "UPDATE expectations SET created_by = $2 WHERE id = $1",
-                &[&expectation.id, &crate::data::lock::current_owner()],
+                &[&expectation.id, &crate::data::identity::current_owner()],
             )
             .await?;
 

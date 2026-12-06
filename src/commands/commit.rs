@@ -2,10 +2,10 @@ use crate::args::CommitCommand;
 use crate::commands::BucketCommand;
 use crate::data::bucket::read_bucket_info;
 use crate::data::commit::{Commit as CommitData, CommitStatus, CommittedFile};
-use crate::data::lock::{blocked_by_locks, current_owner, FileLock};
+use crate::data::identity::current_owner;
 use crate::data::manifest::load_commit_async;
 use crate::errors::BucketError;
-use crate::postgres_db::get_database;
+use crate::db::get_database;
 use crate::utils::head;
 use crate::utils::object_store::ObjectStore;
 use crate::utils::runtime::RuntimeManager;
@@ -118,30 +118,6 @@ impl BucketCommand for Commit {
             ));
         }
 
-        // Refuse to commit over someone else's lock.
-        let changed_names: Vec<String> = changes.iter().map(|c| c.name.clone()).collect();
-        let owner = current_owner();
-        let bucket_id = bucket.id;
-        let locks = RuntimeManager::block_on(async {
-            let db = get_database().await?;
-            FileLock::list_for_bucket(&db, bucket_id).await
-        })?;
-        let blocked = blocked_by_locks(&locks, &changed_names, &owner);
-        if !blocked.is_empty() {
-            let list = blocked
-                .iter()
-                .map(|l| format!("  {} (locked by {})", l.file_path, l.owner))
-                .collect::<Vec<_>>()
-                .join("\n");
-            return Err(BucketError::from(
-                format!(
-                    "Commit refused: these files are locked by someone else:\n{}",
-                    list
-                )
-                .as_str(),
-            ));
-        }
-
         let summary = RuntimeManager::handle()?.block_on(self.record_commit_async(
             bucket.id,
             &bucket_path,
@@ -248,15 +224,11 @@ impl Commit {
         }
 
         let db = get_database().await?;
-        let mut client = db.get_connection().await?;
-        let tx = client.transaction().await.map_err(|e| {
-            BucketError::from(format!("Failed to start transaction: {}", e).as_str())
-        })?;
+        let tx = db.transaction().await?;
 
         let exists = tx
-            .query("SELECT 1 FROM buckets WHERE id = $1::uuid", &[&bucket_id])
-            .await
-            .map_err(|e| BucketError::from(format!("Query failed: {}", e).as_str()))?;
+            .query("SELECT 1 FROM buckets WHERE id = $1", &[&bucket_id])
+            .await?;
         if exists.is_empty() {
             let bucket = read_bucket_info(bucket_path).map_err(|err| {
                 BucketError::IoError(io::Error::other(format!(
@@ -270,46 +242,38 @@ impl Commit {
                 .ok_or_else(|| BucketError::from("Bucket path is not valid UTF-8"))?
                 .to_string();
             tx.execute(
-                "INSERT INTO buckets (id, name, path) VALUES ($1::uuid, $2, $3) ON CONFLICT (id) DO NOTHING",
-                &[&bucket_id, &bucket.name, &relative_path],
+                "INSERT INTO buckets (id, name, path, owner) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING",
+                &[&bucket_id, &bucket.name, &relative_path, &current_owner()],
             )
-            .await
-            .map_err(|e| BucketError::from(format!("Query failed: {}", e).as_str()))?;
+            .await?;
         }
 
-        let rows = tx
-            .query(
-                "INSERT INTO commits (id, bucket_id, message, manifest)
-                 VALUES (uuid_generate_v4(), $1::uuid, $2, TRUE) RETURNING id",
-                &[&bucket_id, &message],
-            )
-            .await
-            .map_err(|e| BucketError::from(format!("Failed to insert commit: {}", e).as_str()))?;
-        let commit_id: Uuid = rows
-            .first()
-            .map(|row| row.get(0))
-            .ok_or_else(|| BucketError::from("Commit insert returned no id"))?;
+        // The new commit sits on top of the bucket's latest one.
+        let commit_id = Uuid::new_v4();
+        let message = message.to_string();
+        tx.execute(
+            "INSERT INTO commits (id, bucket_id, parent_id, message, author, manifest)
+             VALUES ($1, $2,
+                     (SELECT id FROM commits WHERE bucket_id = $2 ORDER BY created_at DESC LIMIT 1),
+                     $3, $4, TRUE)",
+            &[&commit_id, &bucket_id, &message, &current_owner()],
+        )
+        .await
+        .map_err(|e| BucketError::from(format!("Failed to insert commit: {}", e).as_str()))?;
 
-        let insert = tx
-            .prepare(
-                "INSERT INTO files (id, commit_id, file_path, hash)
-                 VALUES (uuid_generate_v4(), $1::uuid, $2, $3)",
-            )
-            .await
-            .map_err(|e| BucketError::from(format!("Query failed: {}", e).as_str()))?;
-        for file in all_files {
-            let hex = file.hash.to_hex().to_string();
-            tx.execute(&insert, &[&commit_id, &file.name, &hex])
-                .await
-                .map_err(|e| {
-                    BucketError::from(
-                        format!("Error inserting file '{}' into commit: {}", file.name, e).as_str(),
-                    )
-                })?;
-        }
-        tx.commit().await.map_err(|e| {
-            BucketError::from(format!("Failed to commit transaction: {}", e).as_str())
-        })?;
+        let paths: Vec<String> = all_files.iter().map(|f| f.name.clone()).collect();
+        let hashes: Vec<String> = all_files
+            .iter()
+            .map(|f| f.hash.to_hex().to_string())
+            .collect();
+        tx.execute(
+            "INSERT INTO files (commit_id, file_path, hash)
+             SELECT $1, unnest($2::VARCHAR[]), unnest($3::VARCHAR[])",
+            &[&commit_id, &paths, &hashes],
+        )
+        .await
+        .map_err(|e| BucketError::from(format!("Error inserting files into commit: {}", e).as_str()))?;
+        tx.commit().await?;
 
         info!(
             "Recorded commit {} with {} files",
@@ -361,11 +325,11 @@ impl Commit {
             let db = get_database().await?;
             let rows = db
                 .query(
-                    "SELECT c.message, to_char(c.created_at, 'YYYY-MM-DD HH24:MI')
+                    "SELECT c.message, strftime(c.created_at, '%Y-%m-%d %H:%M')
                      FROM commits c
                      WHERE c.bucket_id = $1
                        AND c.created_at > COALESCE(
-                           (SELECT created_at FROM commits WHERE id = $2), '-infinity')
+                           (SELECT created_at FROM commits WHERE id = $2), '-infinity'::TIMESTAMP)
                      ORDER BY c.created_at DESC",
                     &[&bucket_id, &base],
                 )

@@ -16,7 +16,7 @@ fn time<T>(label: &str, f: impl FnOnce() -> T) -> T {
 
 fn main() -> Result<(), String> {
     let root = PathBuf::from(std::env::args().nth(1).ok_or("usage: bench <repo>")?);
-    let session = time("open (db bootstrap)", || Session::open(&root))?;
+    let session = time("open (db prepare)", || Session::open(&root))?;
     let root = session.root.clone();
     time("cli info (buckets --version)", || cli::info(None));
     let board = time("board (first)", || repo::board(&root))?;

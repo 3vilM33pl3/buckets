@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use crate::data::bucket::read_bucket_info;
 use crate::errors::BucketError;
-use crate::postgres_db::DatabaseManager;
+use crate::db::DatabaseManager;
 use crate::utils::utils::find_bucket_repo;
 use crate::CURRENT_DIR;
 

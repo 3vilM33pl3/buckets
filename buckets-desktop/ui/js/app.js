@@ -22,7 +22,7 @@ const S = {
   board: null,
   order: [],          // bucket ids in pipeline order
   colors: {},         // bucket id -> colour
-  view: 'map',        // waiting | map | pipeline | list | activity | locks | bucket
+  view: 'map',        // waiting | map | pipeline | list | activity | bucket
   model: null,        // the semilattice of buckets (map.js derive)
   bucketId: null,
   tab: 'overview',    // overview | changes | files | history
@@ -35,12 +35,10 @@ const S = {
   commitId: null,
   commitChanges: null,
   selected: null,     // selected file path
-  checked: new Set(), // files ticked in the Files tab
   pebbles: new Set(), // pebbles ticked on the board
   showDone: new Set(),
   filter: '',
   fileFilter: 'all',
-  lockFilter: 'all',
   activity: null,
   draft: {},          // commit message drafts per bucket
   busy: false,
@@ -52,7 +50,7 @@ const savePrefs = () => { try { localStorage.setItem('ui', JSON.stringify(prefs)
 const repoPrefs = () => {
   const key = S.status?.repo?.root || '';
   prefs.repos = prefs.repos || {};
-  prefs.repos[key] = prefs.repos[key] || { level: 'groups', lens: null, filter: 'all', show: { locks: true, uncommitted: true }, hidden: [], mine: [] };
+  prefs.repos[key] = prefs.repos[key] || { level: 'groups', lens: null, filter: 'all', show: { uncommitted: true }, hidden: [], mine: [] };
   const r = prefs.repos[key];
   if (LEVEL_ALIAS[r.level]) r.level = LEVEL_ALIAS[r.level];
   if (!LEVELS.includes(r.level)) r.level = 'groups';
@@ -127,7 +125,7 @@ async function refresh({ quiet = false } = {}) {
     const changed = await loadBoard();
     // A quiet refresh that found nothing new leaves the page alone, so a
     // drag or a zoom in progress is not interrupted.
-    if (quiet && !changed && ['map', 'list', 'pipeline', 'waiting', 'locks'].includes(S.view)) return;
+    if (quiet && !changed && ['map', 'list', 'pipeline', 'waiting'].includes(S.view)) return;
     if (S.view === 'bucket' && S.bucketId) {
       if (!bucketById(S.bucketId)) { S.view = 'map'; S.bucketId = null; } else await loadBucket(true);
     }
@@ -198,7 +196,7 @@ function topbar() {
     <button class="btn sm" data-act="push" title="Copy committed objects to the remote store" ${remote ? '' : 'disabled'}>${icon('upload', 'sm')}Push</button>
     <button class="btn icon sm ghost" data-act="refresh" title="Refresh (Ctrl+R)">${icon('refresh', 'sm')}</button>
     <button class="btn icon sm ghost" data-act="settings" title="Settings">${icon('settings', 'sm')}</button>
-    <button class="me" data-act="my-buckets" title="Locks and commits are made as ${esc(me)}. Click to choose the buckets you work in.">${avatar(me)}${esc(me.split('@')[0])}${mine.length ? `<span class="faint">· ${esc(mine.slice(0, 2).join(', '))}${mine.length > 2 ? ` +${mine.length - 2}` : ''}</span>` : ''}</button>
+    <button class="me" data-act="my-buckets" title="Commits are made as ${esc(me)}. Click to choose the buckets you work in.">${avatar(me)}${esc(me.split('@')[0])}${mine.length ? `<span class="faint">· ${esc(mine.slice(0, 2).join(', '))}${mine.length > 2 ? ` +${mine.length - 2}` : ''}</span>` : ''}</button>
   </header>`;
 }
 
@@ -218,7 +216,6 @@ function waitingOnMe() {
 function sidebar() {
   const b = S.board;
   const m = S.model;
-  const myLocks = b ? b.locks.filter((l) => l.mine).length : 0;
   const nav = (view, ic, label, count = '', cls = '') => `<button class="nav-item ${S.view === view ? 'active' : ''}" data-act="nav" data-view="${view}">${icon(ic)}${label}${count !== '' ? `<span class="count ${cls}">${count}</span>` : ''}</button>`;
   const w = waitingOnMe();
   const waiting = w.accept.length + w.deliver.length;
@@ -235,12 +232,11 @@ function sidebar() {
   const work = (b && m ? m.leaves.slice().sort((x, y) => S.order.indexOf(x) - S.order.indexOf(y)).map(bucketById) : []).map((bk) => {
     const n = bk.changes.added + bk.changes.modified + bk.changes.deleted;
     const todo = b.expectations.filter((e) => (e.fromBucketId || e.bucketId) === bk.id && ['pending', 'working', 'blocked'].includes(stateOf(e))).length;
-    const locks = b.locks.filter((l) => l.bucketId === bk.id).length;
     const dots = m.flat ? '' : m.directHolders(bk.id).map((h) => `<span class="mdot" style="--c:${S.colors[h]}" title="in ${esc(nameOf(h))}"></span>`).join('');
     return `<button class="nav-item ${S.view === 'bucket' && S.bucketId === bk.id ? 'active' : ''}" data-act="open-bucket" data-id="${bk.id}" title="${n ? `${n} uncommitted · ` : ''}${todo} to deliver">
       <span class="dot" style="--c:${S.colors[bk.id]}"></span><span class="ellipsis grow">${esc(bk.name)}</span>
       <span class="mdots">${dots}</span>
-      <span class="badges">${locks ? `<span class="pill lock">${icon('lock', 'sm')}${locks}</span>` : ''}${todo ? `<span class="pill pending" title="${todo} to deliver">${todo}</span>` : ''}${n ? `<span class="pill modified" title="${n} uncommitted">${n}</span>` : ''}</span>
+      <span class="badges">${todo ? `<span class="pill pending" title="${todo} to deliver">${todo}</span>` : ''}${n ? `<span class="pill modified" title="${n} uncommitted">${n}</span>` : ''}</span>
     </button>`;
   }).join('');
   const remote = S.status.repo.remote;
@@ -250,7 +246,6 @@ function sidebar() {
     ${nav('map', 'map', 'Expectation map')}
     ${nav('pipeline', 'board', 'Board')}
     ${nav('activity', 'activity', 'Activity')}
-    ${nav('locks', 'lock', 'Locks', b ? `${myLocks ? `${myLocks} mine · ` : ''}${b.locks.length}` : '')}
     ${holders ? `<div class="nav-label">Overlapping buckets<button class="btn icon sm ghost" data-act="new-bucket" data-holder="1" title="New holding bucket">${icon('plus', 'sm')}</button></div>${holders}` : ''}
     <div class="nav-label">${m && !m.flat ? 'Work buckets' : 'Buckets'}<button class="btn icon sm ghost" data-act="new-bucket" title="New bucket">${icon('plus', 'sm')}</button></div>
     ${work || '<div class="muted" style="padding:6px 10px">No buckets yet</div>'}
@@ -258,7 +253,7 @@ function sidebar() {
     <div class="store-card">
       <div class="row">${icon('box', 'sm')}<b>Files live in the object store</b></div>
       <div class="mono faint ellipsis" title="${esc(remote || '')}">${remote ? `remote · ${esc(shortPath(remote))}` : `${esc(S.status.repo.name)}/.buckets/objects`}</div>
-      <div class="row"><button class="pill lock" data-act="nav" data-view="locks">${icon('lock', 'sm')}${b ? b.locks.length : 0} locks</button>${remote ? '' : '<button class="pill plain" data-act="settings">Set remote</button>'}</div>
+      ${remote ? '' : '<div class="row"><button class="pill plain" data-act="settings">Set remote</button></div>'}
     </div>
   </aside>`;
 }
@@ -266,7 +261,6 @@ function sidebar() {
 function mainView() {
   if (!S.board) return `<div class="loading"><div class="spinner"></div>Reading repository…</div>`;
   if (S.view === 'activity') return activityView();
-  if (S.view === 'locks') return locksView();
   if (S.view === 'bucket') return bucketView();
   if (S.view === 'waiting') return waitingView();
   if (S.view === 'pipeline') return pipelineView();
@@ -312,7 +306,7 @@ function mapToolbar(level = 'groups') {
   return `<div class="map-toolbar">${viewSwitch()}
     ${groups ? `<div class="seg">${f('all', 'All')}${f('open', 'Open')}${mine.size ? f('mine', 'Mine') : ''}${f('blocked', 'Blocked')}</div>${lens}` : ''}
     <span class="grow"></span>
-    ${groups ? `<span class="faint">Show</span>${show('locks', 'lock', 'Locks')}${show('uncommitted', '', 'Uncommitted')}` : ''}
+    ${groups ? `<span class="faint">Show</span>${show('uncommitted', '', 'Uncommitted')}` : ''}
   </div>`;
 }
 
@@ -323,7 +317,7 @@ function mapView() {
   const level = p.level;
   const ctx = {
     board: S.board, level: 'buckets', lens: p.lens || null, selected: S.mapSel,
-    expectations: filteredExpectations(), show: p.show || { locks: true, uncommitted: true },
+    expectations: filteredExpectations(), show: p.show || { uncommitted: true },
     hiddenHolders: new Set(p.hidden || []), files: S.mapFiles, thumbs: S.thumbs, repoName: S.status.repo.name,
     manifests: S.manifests, mine: myBuckets(),
   };
@@ -335,7 +329,7 @@ function mapView() {
         ? `Grouped by ${esc(p.lens)}: each bucket shows once, under one ${esc(p.lens)}. Its other buckets stay as "also in" tags.`
         : 'How the work is organised. A bucket can sit in several buckets at once, so they overlap like sets rather than nest like folders.',
     connections: 'One bucket up close: what it waits on, who depends on it and, further out, who depends on them. And the people to talk to.',
-    files: 'One bucket\'s files: what came in, what went out to whom and at which commit, what changed since, and who holds the locks.',
+    files: 'One bucket\'s files: what came in, what went out to whom and at which commit, and what changed since.',
   };
   let body;
   if (level === 'flow') body = `<div class="view-host" data-scroll="v-flow">${flowHTML(S.model, ctx)}</div>`;
@@ -436,7 +430,6 @@ function pipelineView() {
     <div class="stat"><div class="k">${icon('pebble', 'sm')}Open requests</div><div class="v">${active.length}</div></div>
     <div class="stat"><div class="k">${icon('checkCircle', 'sm')}Expectations delivered</div><div class="v">${delivered}<small>of ${b.expectations.length}</small></div></div>
     <div class="stat"><div class="k">${icon('changes', 'sm')}Uncommitted files</div><div class="v">${uncommitted}</div></div>
-    <div class="stat"><div class="k">${icon('lock', 'sm')}Locked files</div><div class="v">${b.locks.length}<small>${b.locks.filter((l) => l.mine).length} yours</small></div></div>
   </div>`;
   const cols = S.order.map((id, i) => stageColumn(bucketById(id), i)).join(`<div class="flow-arrow">${icon('chevronRight')}</div>`);
   return `<div class="page-head"><div class="grow"><h1>Board</h1><div class="sub">Each bucket is a stage. Requests flow downstream to the stage that has to deliver them.</div></div>
@@ -453,7 +446,6 @@ function stageColumn(bk, i) {
   const todo = mine.filter((p) => p.status === 'active');
   const done = mine.filter((p) => p.status !== 'active');
   const waits = b.expectations.filter((e) => e.bucketId === bk.id);
-  const locks = b.locks.filter((l) => l.bucketId === bk.id);
   const n = bk.changes.added + bk.changes.modified + bk.changes.deleted;
   const met = waits.filter((e) => e.delivered).length;
   const picked = todo.filter((p) => S.pebbles.has(p.id)).length;
@@ -473,7 +465,6 @@ function stageColumn(bk, i) {
       <div class="stage-name">${esc(bk.name)}</div>
       <div class="stage-meta">
         ${n ? `<span class="pill modified">${n} uncommitted</span>` : '<span class="pill plain">Clean</span>'}
-        ${locks.length ? `<span class="pill lock">${icon('lock', 'sm')}${locks.length}</span>` : ''}
         <span class="pill plain">${bk.fileCount} files</span>
       </div>
       <div class="stage-last">${bk.lastCommit ? `${icon('history', 'sm')}<span class="msg ellipsis grow">${esc(bk.lastCommit.message)}</span><span>${ago(bk.lastCommit.createdAt)}</span>` : '<span>No commits yet</span>'}</div>
@@ -571,14 +562,12 @@ function bucketView() {
   const inside = `<div class="member-of"><span class="faint">In</span>
     ${holders.map((h) => `<span class="mchip" style="--c:${S.colors[h]}"><button class="lnk" data-act="open-bucket" data-id="${h}"><span class="dot" style="--c:${S.colors[h]}"></span>${esc(nameOf(h))}</button><button class="x" data-act="leave-holder" data-holder="${h}" title="Take ${esc(bk.name)} out of ${esc(nameOf(h))}">${icon('x', 'sm')}</button></span>`).join('') || '<span class="faint">no other bucket (top level)</span>'}
     <button class="mchip add" data-act="join-holder">${icon('plus', 'sm')}Add to a bucket</button></div>`;
-  const myLocks = S.board.locks.filter((l) => l.bucketId === bk.id && l.mine).length;
   return `<div class="page-head bucket-head">
       <div class="grow">
         <div class="row"><span class="dot big" style="--c:${S.colors[bk.id]}"></span><h1>${esc(bk.name)}</h1><span class="mono faint">${esc(S.status.repo.name)}/${esc(bk.path)}</span>${bk.kind ? `<span class="pill plain">${esc(bk.kind)}</span>` : ''}</div>
         ${inside}
       </div>
       <button class="btn" data-act="open-folder" data-id="${bk.id}">${icon('folder', 'sm')}Open folder</button>
-      <button class="btn" data-act="tab" data-tab="files" title="Lock files so nobody else can commit them">${icon('lock', 'sm')}${myLocks ? `Locks (${myLocks} mine)` : 'Lock files'}</button>
       <button class="btn ${changed.length ? 'primary' : ''}" data-act="tab" data-tab="changes" ${S.files && !changed.length ? 'disabled' : ''}>${icon('check', 'sm')}Commit${changed.length ? ` ${changed.length}` : ''}</button>
       <button class="btn icon" data-act="bucket-menu" title="More">${icon('more')}</button>
     </div>
@@ -595,7 +584,6 @@ function overviewTab(bk) {
   const sortSt = (a, c) => order.indexOf(stateOf(a)) - order.indexOf(stateOf(c));
   const fromMe = b.expectations.filter((e) => (e.fromBucketId || e.bucketId) === bk.id).sort(sortSt);
   const waits = b.expectations.filter((e) => e.bucketId === bk.id && e.fromBucketId && e.fromBucketId !== bk.id).sort(sortSt);
-  const locks = b.locks.filter((l) => l.bucketId === bk.id);
   const name = esc(bk.name);
   const out = `<div class="section-label">Expected from ${name} <span class="n">${fromMe.length}</span><span class="grow"></span>
       <button class="btn sm ghost" data-act="new-expectation" data-from="${bk.id}">${icon('plus', 'sm')}New expectation</button></div>
@@ -612,8 +600,6 @@ function overviewTab(bk) {
     <div class="ov-main">${out}${inn}</div>
     <div class="ov-side">
       ${whereItSits(bk)}
-      <div class="section-label">Locks on ${name} files <span class="n">${locks.length}</span><span class="grow"></span>${locks.some((l) => l.mine) ? `<button class="btn sm ghost" data-act="unlock-mine">${icon('unlock', 'sm')}Unlock mine</button>` : ''}</div>
-      <div class="side-box">${locks.map((l) => `<div class="lock-line">${icon('lock', 'sm')}<div class="grow"><div class="ellipsis">${esc(l.path.split('/').pop())}</div><div class="faint">locked ${ago(l.createdAt)}</div></div><span class="row">${avatar(l.owner)}<span class="muted">${l.mine ? 'you' : esc(l.owner.split('@')[0])}</span></span></div>`).join('') || '<div class="faint pad">No locked files.</div>'}</div>
       <div class="side-box hint">${icon('box', 'sm')}<span>Files are stored in the buckets object store${S.status.repo.remote ? ` and pushed to <span class="mono">${esc(shortPath(S.status.repo.remote))}</span>` : ''}. buckets keeps the pipeline: who asked, who delivers, which commit.</span></div>
     </div>
   </div>`;
@@ -629,11 +615,9 @@ function deliveryCard(e, bk) {
   }).join('<span class="bar"></span>');
   const files = e.deliveredFiles || [];
   const thumbs = files.length ? `<div class="thumbs">${files.map((f) => `<figure><div class="tile" data-thumb="${esc(`${bk.id}|${f}|${e.deliveredCommitId || ''}`)}" style="--k:${kindColor(f)}">${thumbImg(bk.id, f, e.deliveredCommitId)}</div><figcaption class="ellipsis" title="${esc(f)}">${esc(f.split('/').pop().replace(/\.[^.]+$/, ''))}</figcaption></figure>`).join('')}</div>` : '';
-  const myLock = S.board.locks.filter((l) => l.bucketId === bk.id && l.mine);
   let info = '';
   if (st === 'delivered') info = `<div class="info ok">${icon('info', 'sm')}${esc(nameOf(e.bucketId))} was told. It becomes Met when someone in ${esc(nameOf(e.bucketId))} accepts it.</div>`;
   else if (st === 'blocked') info = `<div class="info bad">${icon('alert', 'sm')}${esc(e.note || 'Blocked')}</div>`;
-  else if (st === 'working' && myLock.length) info = `<div class="info lock">${icon('lock', 'sm')}You hold the lock on ${esc(myLock.map((l) => l.path.split('/').pop()).join(', '))}.</div>`;
   else if (e.note) info = `<div class="info">${icon('info', 'sm')}Sent back: ${esc(e.note)}</div>`;
   if (st === 'met') info = `<div class="info ok">${icon('checkCircle', 'sm')}${own ? 'Done.' : `Accepted${e.acceptedBy ? ` by ${esc(e.acceptedBy.split('@')[0])}` : ''}.`}</div>`;
   const pinned = e.deliveredCommitId ? `Pinned to commit <span class="mono">${e.deliveredCommitId.slice(0, 7)}</span>` : `${bk.lastCommit ? `Latest commit <span class="mono">${bk.lastCommit.id.slice(0, 7)}</span>` : 'Nothing committed yet'}`;
@@ -687,18 +671,12 @@ function whereItSits(bk) {
       <div class="faint">${holders.length > 1 ? `Delivering here moves ${holders.length === 2 ? 'both' : `all ${holders.length}`} buckets forward.` : `Delivering here moves ${esc(nameOf(holders[0]))} forward.`}</div></div>${holdsBox}`;
 }
 
-function fileRow(f, { check = false, actions = true, sizeCol = true } = {}) {
+function fileRow(f, { sizeCol = true } = {}) {
   const [dir, name] = splitPath(f.path);
-  const lock = f.lock ? `<span class="pill lock" title="Locked by ${esc(f.lock.owner)} ${ago(f.lock.createdAt)}">${icon('lock', 'sm')}${f.lock.mine ? 'You' : esc(f.lock.owner.split('@')[0])}</span>` : '';
-  const lockBtn = !actions ? '' : f.lock
-    ? `<button class="btn sm icon ghost" data-act="unlock" data-path="${esc(f.path)}" title="${f.lock.mine ? 'Unlock' : `Break ${esc(f.lock.owner)}'s lock`}">${icon('unlock', 'sm')}</button>`
-    : (f.status !== 'deleted' ? `<button class="btn sm icon ghost" data-act="lock" data-path="${esc(f.path)}" title="Lock so nobody else can commit it">${icon('lock', 'sm')}</button>` : '');
   return `<div class="list-item ${S.selected === f.path ? 'on' : ''}" data-act="select-file" data-path="${esc(f.path)}">
-    ${check ? `<button class="check ${S.checked.has(f.path) ? 'on' : ''}" data-act="check-file" data-path="${esc(f.path)}">${icon('check')}</button>` : ''}
     ${f.status !== 'committed' ? statusGlyph(f.status) : `<span style="color:${kindColor(f.path)}">${icon(kindIcon(f.path), 'sm')}</span>`}
     <div class="name"><div class="file ellipsis" title="${esc(f.path)}">${esc(name)}</div>${dir ? `<div class="dir ellipsis">${esc(dir)}</div>` : ''}</div>
-    ${lock}${sizeCol && f.size != null ? `<span class="size">${bytes(f.size)}</span>` : ''}
-    <span class="actions">${lockBtn}</span>
+    ${sizeCol && f.size != null ? `<span class="size">${bytes(f.size)}</span>` : ''}
   </div>`;
 }
 
@@ -708,7 +686,6 @@ function matches(path) {
 
 function changesTab(changed) {
   const list = changed.filter((f) => matches(f.path));
-  const blocked = changed.filter((f) => f.lock && !f.lock.mine);
   const groups = [['modified', 'Modified'], ['new', 'New'], ['deleted', 'Deleted']]
     .map(([s, label]) => {
       const g = list.filter((f) => f.status === s);
@@ -721,7 +698,6 @@ function changesTab(changed) {
       <div class="pane-head"><div class="search grow">${icon('search', 'sm')}<input class="input" data-act="filter" placeholder="Filter changes" value="${esc(S.filter)}"></div></div>
       <div class="pane-body" data-scroll="changes">${groups || `<div class="empty">${icon('checkCircle')}<div class="big">Working copy is clean</div><div>Everything matches the latest commit.</div></div>`}</div>
       ${changed.length ? `<div class="composer">
-        ${blocked.length ? `<div class="warn">${icon('lock', 'sm')}<div>${blocked.length} changed file${blocked.length === 1 ? ' is' : 's are'} locked by someone else, so the commit will be refused: ${blocked.map((f) => esc(f.path.split('/').pop())).join(', ')}.</div></div>` : ''}
         <textarea class="input" id="commit-msg" data-act="draft" rows="2" placeholder="Describe what changed">${esc(draft)}</textarea>
         <div class="row"><span class="muted grow" style="font-size:12px">Commits all ${changed.length} change${changed.length === 1 ? '' : 's'} in this bucket</span>
           <button class="btn primary" data-act="commit" ${draft.trim() ? '' : 'disabled'}>${icon('check', 'sm')}Commit<span class="kbd">Ctrl ↵</span></button></div>
@@ -733,32 +709,23 @@ function changesTab(changed) {
 
 function filesTab(files) {
   const live = files.filter((f) => f.status !== 'deleted');
-  const filters = { all: () => true, locked: (f) => f.lock, mine: (f) => f.lock?.mine, images: (f) => fileKind(f.path) === 'image', scenes: (f) => ['blender', 'houdini', 'unreal', 'substance'].includes(fileKind(f.path)) };
+  const filters = { all: () => true, images: (f) => fileKind(f.path) === 'image', scenes: (f) => ['blender', 'houdini', 'unreal', 'substance'].includes(fileKind(f.path)) };
   const list = live.filter((f) => matches(f.path) && filters[S.fileFilter](f));
   let lastDir = null; let rows = '';
   for (const f of list) {
     const [dir] = splitPath(f.path);
     if (dir !== lastDir) { rows += `<div class="folder-label">${icon('folder', 'sm')}${esc(dir || '/')}</div>`; lastDir = dir; }
-    rows += fileRow(f, { check: true });
+    rows += fileRow(f);
   }
-  const checked = [...S.checked].filter((p) => live.some((f) => f.path === p));
-  const checkedFiles = live.filter((f) => S.checked.has(f.path));
-  const canLock = checkedFiles.some((f) => !f.lock);
-  const canUnlock = checkedFiles.some((f) => f.lock);
   return `<div class="split">
     <div class="pane">
       <div class="pane-head" style="flex-wrap:wrap">
         <div class="search grow">${icon('search', 'sm')}<input class="input" data-act="filter" placeholder="Filter files" value="${esc(S.filter)}"></div>
-        <div class="seg">${[['all', 'All'], ['scenes', 'Scenes'], ['images', 'Images'], ['locked', 'Locked'], ['mine', 'Mine']].map(([k, t]) => `<button class="${S.fileFilter === k ? 'on' : ''}" data-act="file-filter" data-f="${k}">${t}</button>`).join('')}</div>
+        <div class="seg">${[['all', 'All'], ['scenes', 'Scenes'], ['images', 'Images']].map(([k, t]) => `<button class="${S.fileFilter === k ? 'on' : ''}" data-act="file-filter" data-f="${k}">${t}</button>`).join('')}</div>
       </div>
-      ${checked.length ? `<div class="pane-head" style="background:var(--surface-2);min-height:44px">
-        <span class="grow">${checked.length} selected</span>
-        <button class="btn sm" data-act="lock-checked" ${canLock ? '' : 'disabled'}>${icon('lock', 'sm')}Lock</button>
-        <button class="btn sm" data-act="unlock-checked" ${canUnlock ? '' : 'disabled'}>${icon('unlock', 'sm')}Unlock</button>
-        <button class="btn sm ghost" data-act="clear-checked">Clear</button></div>` : ''}
       <div class="pane-body" data-scroll="files">${rows || `<div class="empty">${icon('search')}<div class="big">No files match</div></div>`}</div>
     </div>
-    <div class="pane" id="viewer" data-key="${viewerKey()}">${S.selected ? '' : `<div class="empty" style="height:100%">${icon('image')}<div class="big">Select a file to preview</div><div>Tick files to lock or unlock several at once.</div></div>`}</div>
+    <div class="pane" id="viewer" data-key="${viewerKey()}">${S.selected ? '' : `<div class="empty" style="height:100%">${icon('image')}<div class="big">Select a file to preview</div></div>`}</div>
   </div>`;
 }
 
@@ -774,7 +741,7 @@ function historyTab() {
   const changes = S.commitChanges;
   const commit = h.find((c) => c.id === S.commitId);
   const list = changes == null ? `<div class="loading"><div class="spinner"></div></div>`
-    : changes.length ? changes.map((c) => fileRow({ path: c.path, status: c.status, size: null }, { actions: false, sizeCol: false })).join('')
+    : changes.length ? changes.map((c) => fileRow({ path: c.path, status: c.status, size: null }, { sizeCol: false })).join('')
       : `<div class="empty">No file changes in this commit</div>`;
   if (changes?.length && (!S.selected || !changes.some((c) => c.path === S.selected))) S.selected = changes[0].path;
   return `<div class="split three">
@@ -797,7 +764,7 @@ function viewerKey() {
     return c ? `h:${S.commitId}:${c.path}` : '';
   }
   const f = S.files?.files.find((x) => x.path === S.selected);
-  return f ? `${S.tab}:${f.path}:${f.hash}:${f.committedHash}:${f.status}:${f.lock?.owner ?? ''}` : '';
+  return f ? `${S.tab}:${f.path}:${f.hash}:${f.committedHash}:${f.status}` : '';
 }
 
 function mountViewer(host) {
@@ -828,52 +795,19 @@ function mountViewer(host) {
   const latest = S.history?.[0];
   const committed = f.committedHash ? { source: object(f.committedHash), label: 'Committed', sub: latest ? latest.id.slice(0, 8) : '' } : null;
   const work = f.status !== 'deleted' ? { source: working, label: 'Working copy' } : null;
-  const lockBtn = f.lock
-    ? `<button class="btn sm" data-v="unlock">${icon('unlock', 'sm')}${f.lock.mine ? 'Unlock' : 'Break lock'}</button>`
-    : (f.status !== 'deleted' ? `<button class="btn sm" data-v="lock">${icon('lock', 'sm')}Lock</button>` : '');
   const discard = f.status === 'modified' || f.status === 'deleted' ? `<button class="btn sm ghost" data-v="discard" title="Throw away the local change and go back to the committed version">${icon('undo', 'sm')}Discard</button>` : '';
-  const lockNote = f.lock ? `<span class="pill lock" title="since ${new Date(f.lock.createdAt).toLocaleString()}">${icon('lock', 'sm')}${f.lock.mine ? 'Locked by you' : `Locked by ${esc(f.lock.owner)}`}</span>` : '';
   const isChange = S.tab === 'changes';
   showFile(host, {
     bucketId, path: f.path, status: isChange ? f.status : null,
     left: isChange ? committed : null,
     right: isChange ? work : (work || committed),
-    actions: `${lockNote}${isChange ? discard : ''}${lockBtn}`,
+    actions: isChange ? discard : '',
   }).then(() => {
-    host.querySelector('[data-v="lock"]')?.addEventListener('click', () => lockFiles([f.path]));
-    host.querySelector('[data-v="unlock"]')?.addEventListener('click', () => unlockFiles([f.path]));
     host.querySelector('[data-v="discard"]')?.addEventListener('click', async () => {
       const ok = await confirmBox('Discard local changes?', `<span class="mono">${esc(f.path)}</span> goes back to the committed version. This cannot be undone.`, 'Discard', true);
       if (ok) await act({ type: 'revert', bucketId, path: f.path }, `Discarded changes to ${f.path.split('/').pop()}`);
     });
   });
-}
-
-async function lockFiles(paths) {
-  const res = await act({ type: 'lock', bucketId: S.bucketId, paths }, (r) => lockSummary(r, 'Locked'));
-  if (res) S.checked.clear();
-}
-
-async function unlockFiles(paths) {
-  const files = S.files.files.filter((f) => paths.includes(f.path) && f.lock);
-  const others = files.filter((f) => !f.lock.mine);
-  if (others.length) {
-    const ok = await confirmBox(
-      `Break ${others.length === 1 ? 'a lock' : `${others.length} locks`} held by someone else?`,
-      `${others.map((f) => `<div class="row" style="margin-top:6px">${avatar(f.lock.owner)}<span class="mono">${esc(f.path)}</span></div>`).join('')}<div style="margin-top:10px">They may be in the middle of editing. Their next commit of these files could overwrite yours.</div>`,
-      'Break lock', true,
-    );
-    if (!ok) return;
-  }
-  const res = await act({ type: 'unlock', bucketId: S.bucketId, paths: files.map((f) => f.path), force: others.length > 0 }, (r) => lockSummary(r, 'Unlocked'));
-  if (res) S.checked.clear();
-}
-
-function lockSummary(r, verb) {
-  if (!Array.isArray(r)) return `${verb}`;
-  const held = r.filter((x) => /held/i.test(x.status));
-  const ok = r.length - held.length;
-  return held.length ? `${verb} ${ok}. Already locked by others: ${held.map((h) => `${h.file} (${h.owner})`).join(', ')}` : `${verb} ${ok} file${ok === 1 ? '' : 's'}`;
 }
 
 async function commit() {
@@ -1360,37 +1294,14 @@ function activityView() {
     <div class="page-body" data-scroll="activity" style="max-width:1000px">${body}</div>`;
 }
 
-// ---------------- locks ----------------
-
-function locksView() {
-  const all = S.board.locks;
-  const list = all.filter((l) => S.lockFilter === 'all' || (S.lockFilter === 'mine' ? l.mine : !l.mine));
-  const rows = list.map((l) => {
-    const [dir, name] = splitPath(l.path);
-    return `<tr>
-      <td><div class="row"><span style="color:${kindColor(l.path)}">${icon(kindIcon(l.path), 'sm')}</span><div><div style="font-weight:500">${esc(name)}</div><div class="faint" style="font-size:11px">${esc(dir)}</div></div></div></td>
-      <td><span class="chip"><span class="dot" style="--c:${S.colors[l.bucketId]}"></span>${esc(nameOf(l.bucketId))}</span></td>
-      <td><div class="row">${avatar(l.owner)}<span>${l.mine ? '<b>You</b>' : esc(l.owner)}</span></div></td>
-      <td class="muted" title="${new Date(l.createdAt).toLocaleString()}">${ago(l.createdAt)}</td>
-      <td class="actions">
-        <button class="btn sm ghost" data-act="goto-file" data-bucket="${l.bucketId}" data-path="${esc(l.path)}">${icon('eye', 'sm')}View</button>
-        <button class="btn sm ${l.mine ? '' : 'danger'}" data-act="unlock-row" data-bucket="${l.bucketId}" data-path="${esc(l.path)}" data-owner="${esc(l.owner)}" data-mine="${l.mine}">${icon('unlock', 'sm')}${l.mine ? 'Unlock' : 'Break lock'}</button>
-      </td></tr>`;
-  }).join('');
-  return `<div class="page-head"><div class="grow"><h1>Locks</h1><div class="sub">Locked files can only be committed by the person holding the lock. Lock scenes and maps before you open them.</div></div>
-      <div class="seg">${[['all', `All ${all.length}`], ['mine', `Mine ${all.filter((l) => l.mine).length}`], ['others', 'Others']].map(([k, t]) => `<button class="${S.lockFilter === k ? 'on' : ''}" data-act="lock-filter" data-f="${k}">${t}</button>`).join('')}</div></div>
-    <div class="page-body" data-scroll="locks">${list.length ? `<table class="table"><thead><tr><th>File</th><th>Bucket</th><th>Held by</th><th>Since</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
-      : `<div class="empty">${icon('unlock')}<div class="big">No locks</div><div>Lock a file from a bucket's Files tab.</div></div>`}</div>`;
-}
-
 // ---------------- welcome & settings ----------------
 
 function renderWelcome() {
   const st = S.status;
   root.innerHTML = `<div class="welcome"><div class="welcome-card">
-    <div class="logo"><img src="assets/logo.png" alt=""><div><h1>Buckets</h1><p>Pipeline board, visual diffs and file locks for your game assets.</p></div></div>
+    <div class="logo"><img src="assets/logo.png" alt=""><div><h1>Buckets</h1><p>Pipeline board, expectation map and visual diffs for your game assets.</p></div></div>
     ${st?.error ? `<div class="alert">${icon('alert')}<div>${esc(st.error)}</div></div>` : ''}
-    ${st && !st.cli.path ? `<div class="alert info">${icon('info')}<div>The <span class="mono">buckets</span> CLI was not found. Browsing works without it, but committing, locking and finalizing need it. Set its path in Settings.</div></div>` : ''}
+    ${st && !st.cli.path ? `<div class="alert info">${icon('info')}<div>The <span class="mono">buckets</span> CLI was not found. Browsing works without it, but committing and finalizing need it. Set its path in Settings.</div></div>` : ''}
     <div class="row"><button class="btn primary" data-act="choose-repo">${icon('folder', 'sm')}Open repository…</button>
       <button class="btn ghost" data-act="settings">${icon('settings', 'sm')}Settings</button></div>
     ${st?.recent?.length ? `<div><div class="nav-label" style="padding-left:2px">Recent</div><div class="recent">${st.recent.map((p) => `<button data-act="open-recent" data-path="${esc(p)}">${icon('folder')}<div class="grow"><div style="font-weight:600">${esc(p.split(/[\\/]/).pop())}</div><div class="muted mono ellipsis">${esc(p)}</div></div>${icon('chevronRight', 'sm')}</button>`).join('')}</div></div>` : ''}
@@ -1415,7 +1326,7 @@ async function settingsDialog() {
         <input class="input mono" name="remote" placeholder="/mnt/nas/buckets-store" value="${esc(st.repo.remote || '')}">
         <div class="hint">A shared folder (e.g. a NAS mount) where Push copies committed objects and Pull fetches them.</div></div>` : ''}
       <div class="field"><label>Identity</label><div class="row">${avatar(st.me)}<span class="mono">${esc(st.me)}</span></div>
-        <div class="hint">Locks are held under this name. Set <span class="mono">BUCKETS_USER</span> before starting the app to change it.</div></div>`,
+        <div class="hint">Your buckets and commits carry this name. Set <span class="mono">BUCKETS_USER</span> before starting the app to change it.</div></div>`,
     onMount: (m) => {
       m.querySelectorAll('[data-theme]').forEach((b) => b.addEventListener('click', () => {
         m.querySelectorAll('[data-theme]').forEach((x) => x.classList.toggle('on', x === b));
@@ -1454,7 +1365,7 @@ async function openBucket(id, tab, commitId = null) {
   const switching = S.bucketId !== id;
   S.view = 'bucket'; S.bucketId = id;
   if (tab) S.tab = tab; else if (switching) S.tab = 'overview';
-  if (switching) { S.files = null; S.history = null; S.selected = null; S.filter = ''; S.checked.clear(); S.commitId = null; S.commitChanges = null; }
+  if (switching) { S.files = null; S.history = null; S.selected = null; S.filter = ''; S.commitId = null; S.commitChanges = null; }
   if (commitId) { S.commitId = commitId; S.commitChanges = null; S.selected = null; }
   render();
   try {
@@ -1493,18 +1404,7 @@ root.addEventListener('click', async (e) => {
     case 'select-file':
       if (e.target.closest('.actions, .check')) return;
       S.selected = el.dataset.path; render({ keepViewer: true }); break;
-    case 'check-file': {
-      const p = el.dataset.path;
-      if (S.checked.has(p)) S.checked.delete(p); else S.checked.add(p);
-      render({ keepViewer: true }); break;
-    }
-    case 'clear-checked': S.checked.clear(); render({ keepViewer: true }); break;
-    case 'lock-checked': lockFiles([...S.checked].filter((p) => !S.files.files.find((f) => f.path === p)?.lock)); break;
-    case 'unlock-checked': unlockFiles([...S.checked]); break;
-    case 'lock': lockFiles([el.dataset.path]); break;
-    case 'unlock': unlockFiles([el.dataset.path]); break;
     case 'file-filter': S.fileFilter = el.dataset.f; render({ keepViewer: true }); break;
-    case 'lock-filter': S.lockFilter = el.dataset.f; render(); break;
     case 'select-commit':
       S.commitId = id; S.selected = null; S.commitChanges = null; render();
       await loadCommit().catch((err) => toast(String(err), 'err')); render(); break;
@@ -1512,14 +1412,6 @@ root.addEventListener('click', async (e) => {
       await openBucket(el.dataset.bucket, 'history', id); break;
     case 'goto-file':
       await openBucket(el.dataset.bucket, 'files'); S.selected = el.dataset.path; render(); break;
-    case 'unlock-row': {
-      const mine = el.dataset.mine === 'true';
-      if (!mine) {
-        const ok = await confirmBox(`Break ${el.dataset.owner}'s lock?`, `<span class="mono">${esc(el.dataset.path)}</span><div style="margin-top:8px">They may be in the middle of editing this file.</div>`, 'Break lock', true);
-        if (!ok) return;
-      }
-      act({ type: 'unlock', bucketId: el.dataset.bucket, paths: [el.dataset.path], force: !mine }, 'Lock released'); break;
-    }
     case 'pick-pebble':
       if (S.pebbles.has(id)) S.pebbles.delete(id); else S.pebbles.add(id);
       render(); break;
@@ -1557,11 +1449,6 @@ root.addEventListener('click', async (e) => {
     case 'new-bucket': e.stopPropagation(); newBucket(!!el.dataset.holder); break;
     case 'my-buckets': chooseMyBuckets(); break;
     case 'palette': palette(); break;
-    case 'unlock-mine': {
-      const mine = S.board.locks.filter((l) => l.bucketId === S.bucketId && l.mine).map((l) => l.path);
-      if (mine.length) act({ type: 'unlock', bucketId: S.bucketId, paths: mine, force: false }, `Unlocked ${mine.length} file${mine.length === 1 ? '' : 's'}`);
-      break;
-    }
     case 'commit': commit(); break;
     case 'push': act({ type: 'push' }, (r) => (r?.objects_copied != null ? `Pushed ${r.objects_copied} object(s), ${r.objects_already_there} already there` : 'Pushed')); break;
     case 'pull': pull(false); break;

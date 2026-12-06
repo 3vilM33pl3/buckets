@@ -3,9 +3,10 @@
 
 Needs the `buckets` CLI on PATH (or BUCKETS_CLI) and Pillow for the textures.
 
-    python3 make_demo_repo.py /tmp/demo                 # canalgame, uses `buckets setup`
+    python3 make_demo_repo.py /tmp/demo                 # canalgame
     python3 make_demo_repo.py /tmp/demo --flat          # narrowboat: no buckets in buckets
-    python3 make_demo_repo.py /tmp/demo --db-host /run/postgresql --db-name buckets_demo --db-user me
+
+Each repository keeps its own database in .buckets, so nothing else is needed.
 
 canalgame shows the expectation map with overlapping buckets: buckets that
 hold buckets (texturing, modelling, Island Market, Lock 12, Act 1), one bucket
@@ -156,18 +157,13 @@ def text(path, body):
 
 # ---------------------------------------------------------------- repos
 
-def init(base, name, db):
-    args = ["init", name]
-    if db.db_host:
-        args += ["--external-host", db.db_host, "--external-database", db.db_name or "buckets"]
-        if db.db_user:
-            args += ["--external-username", db.db_user]
-    run(base, *args)
+def init(base, name):
+    run(base, "init", name)
     return base / name
 
 
-def canalgame(base, db):
-    repo = init(base, "canalgame", db)
+def canalgame(base):
+    repo = init(base, "canalgame")
     b = lambda n: repo / n  # noqa: E731
 
     # Top level: concept feeds everything, engine is where it all lands.
@@ -294,12 +290,6 @@ def canalgame(base, db):
     step(repo, x["roots"], "start", user="mara")
     step(repo, x["beats"], "deliver", "--file", "beats.md", user="jo")
 
-    # Locks.
-    run(e, "lock", "Content/Maps/L_IslandMarket.umap")
-    run(e, "lock", "Content/Props/SM_Bollard.uasset", user="maya")
-    run(b("lock gate"), "lock", "SM_LockGate.blend", user="sam")
-    run(b("brick"), "lock", "T_Brick_Dark_BaseColor.png")
-
     # Uncommitted work so the Changes view and the map have something to show.
     brick(b("brick") / "T_Brick_BaseColor.png", hue_shift=30, seed=6, mortar=5)
     brick(b("brick") / "T_Brick_Moss_BaseColor.png", hue_shift=-20, seed=11, moss=0.6)
@@ -308,8 +298,8 @@ def canalgame(base, db):
     return repo
 
 
-def narrowboat(base, db):
-    repo = init(base, "narrowboat", db)
+def narrowboat(base):
+    repo = init(base, "narrowboat")
     for name in ["reference", "hull", "interior", "rigging", "engine"]:
         run(repo, "create", name)
     b = lambda n: repo / n  # noqa: E731
@@ -339,7 +329,6 @@ def narrowboat(base, db):
     step(repo, galley, "deliver", "--file", "SM_Galley.blend", user="maya")
     step(repo, tiller, "block", "--reason", "Needs the final hull shape", user="sam")
     step(repo, planks, "start", user="maya")
-    run(b("hull"), "lock", "SM_Hull.blend", user="mara")
     flat(b("hull") / "T_Hull_Paint.png", (20, 80, 56), 9)
     return repo
 
@@ -348,16 +337,13 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("base", nargs="?", default="/tmp/buckets-demo")
     p.add_argument("--flat", action="store_true", help="make narrowboat (no buckets in buckets) instead of canalgame")
-    p.add_argument("--db-host", help="database host or socket folder (default: `buckets setup` settings)")
-    p.add_argument("--db-name", help="database name")
-    p.add_argument("--db-user", help="database user")
     a = p.parse_args()
     base = Path(a.base).resolve()
     base.mkdir(parents=True, exist_ok=True)
     name = "narrowboat" if a.flat else "canalgame"
     if (base / name).exists():
         sys.exit(f"{base / name} already exists")
-    print(narrowboat(base, a) if a.flat else canalgame(base, a))
+    print(narrowboat(base) if a.flat else canalgame(base))
 
 
 if __name__ == "__main__":

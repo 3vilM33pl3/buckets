@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use buckets::errors::BucketError;
-use buckets::postgres_db::get_database;
+use crate::repo_db as get_database;
 use uuid::Uuid;
 
 use crate::models::{

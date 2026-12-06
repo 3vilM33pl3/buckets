@@ -5,10 +5,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use buckets::data::bucket::read_bucket_info;
-use buckets::data::lock::{current_owner, FileLock};
 use buckets::data::manifest::load_commit_with_store;
 use buckets::errors::BucketError;
-use buckets::postgres_db::{get_database, DatabaseManager};
+use buckets::db::{db_path, DatabaseManager};
 use buckets::utils::runtime::RuntimeManager;
 use buckets::utils::scan::scan_bucket;
 use chrono::NaiveDateTime;
@@ -16,8 +15,30 @@ use uuid::Uuid;
 
 use crate::model::{
     ActivityItem, Board, BucketCard, BucketFiles, ChangeCounts, CommitChange, CommitInfo,
-    ExpectationInfo, FileEntry, LockInfo, ManifestEntry, Membership, PebbleInfo,
+    ExpectationInfo, FileEntry, ManifestEntry, Membership, PebbleInfo,
 };
+
+/// The repository the app shows, set when a repository is opened.
+static REPO_ROOT: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
+
+/// Show this repository from now on.
+pub fn set_repo(root: &Path) {
+    if let Ok(mut slot) = REPO_ROOT.write() {
+        *slot = Some(root.to_path_buf());
+    }
+}
+
+/// Open the shown repository's database read only, for one read. The app
+/// never keeps it open, so the CLI can write while the app is running.
+async fn get_database() -> Result<std::sync::Arc<DatabaseManager>, BucketError> {
+    let root = REPO_ROOT
+        .read()
+        .ok()
+        .and_then(|slot| slot.clone())
+        .ok_or(BucketError::NotInRepo)?;
+    let path = db_path(&root.join(".buckets"));
+    Ok(std::sync::Arc::new(DatabaseManager::open_read_only(&path)?))
+}
 
 pub fn block_on<F, T>(future: F) -> Result<T, String>
 where
@@ -31,7 +52,6 @@ pub fn ts(value: NaiveDateTime) -> String {
 }
 
 /// A bucket that exists both in the database and on disk in this repository.
-/// (One database can serve several repositories.)
 #[derive(Clone, Debug)]
 pub struct RepoBucket {
     pub id: Uuid,
@@ -75,16 +95,6 @@ pub fn find_bucket(root: &Path, bucket_id: Uuid) -> Result<RepoBucket, String> {
     })
 }
 
-fn lock_info(lock: FileLock, me: &str) -> LockInfo {
-    LockInfo {
-        bucket_id: lock.bucket_id,
-        mine: lock.owner == me,
-        path: lock.file_path,
-        owner: lock.owner,
-        created_at: ts(lock.created_at),
-    }
-}
-
 /// Latest committed manifest of a bucket: path -> hash.
 async fn latest_manifest(
     db: &DatabaseManager,
@@ -101,11 +111,10 @@ async fn latest_manifest(
     Ok((id, map))
 }
 
-/// Working copy against the latest commit, plus locks.
+/// Working copy against the latest commit.
 fn compare_working(
     bucket: &RepoBucket,
     committed: &BTreeMap<String, String>,
-    locks: &HashMap<String, LockInfo>,
 ) -> Result<Vec<FileEntry>, String> {
     let scanned = scan_bucket(&bucket.abs).map_err(|e| e.to_string())?;
     let mut files = Vec::with_capacity(scanned.len());
@@ -121,7 +130,6 @@ fn compare_working(
         };
         seen.insert(path.clone());
         files.push(FileEntry {
-            lock: locks.get(&path).cloned(),
             path,
             status: status.to_string(),
             size: Some(file.size),
@@ -132,7 +140,6 @@ fn compare_working(
     for (path, hash) in committed {
         if !seen.contains(path) {
             files.push(FileEntry {
-                lock: locks.get(path).cloned(),
                 path: path.clone(),
                 status: "deleted".to_string(),
                 size: None,
@@ -158,28 +165,13 @@ fn counts(files: &[FileEntry]) -> ChangeCounts {
     c
 }
 
-async fn locks_for(
-    db: &DatabaseManager,
-    bucket_id: Uuid,
-    me: &str,
-) -> Result<HashMap<String, LockInfo>, BucketError> {
-    Ok(FileLock::list_for_bucket(db, bucket_id)
-        .await?
-        .into_iter()
-        .map(|l| (l.file_path.clone(), lock_info(l, me)))
-        .collect())
-}
-
 pub fn bucket_files(root: &Path, bucket_id: Uuid) -> Result<BucketFiles, String> {
-    let me = current_owner();
     let bucket = find_bucket(root, bucket_id)?;
-    let (latest, committed, locks) = block_on(async {
+    let (latest, committed) = block_on(async {
         let db = get_database().await?;
-        let (latest, committed) = latest_manifest(&db, bucket_id).await?;
-        let locks = locks_for(&db, bucket_id, &me).await?;
-        Ok((latest, committed, locks))
+        latest_manifest(&db, bucket_id).await
     })?;
-    let files = compare_working(&bucket, &committed, &locks)?;
+    let files = compare_working(&bucket, &committed)?;
     Ok(BucketFiles {
         bucket_id,
         latest_commit: latest,
@@ -301,7 +293,6 @@ pub fn commit_changes(bucket_id: Uuid, commit_id: Uuid) -> Result<Vec<CommitChan
 }
 
 pub fn board(root: &Path) -> Result<Board, String> {
-    let me = current_owner();
     let (buckets, snapshot) = block_on(async {
         let db = get_database().await?;
         let buckets = repo_buckets(&db, root).await?;
@@ -334,15 +325,14 @@ pub fn board(root: &Path) -> Result<Board, String> {
                     files: 0,
                 });
             let (_, manifest) = latest_manifest(&db, bucket.id).await?;
-            let locks = locks_for(&db, bucket.id, &me).await?;
-            per_bucket.push((count, last, manifest, locks));
+            per_bucket.push((count, last, manifest));
         }
 
         let pebbles: Vec<PebbleInfo> = db
             .query(
                 "SELECT id, description, status, created_at, origin_bucket_id, current_bucket_id,
                         created_via_expectation_id
-                 FROM pebbles WHERE current_bucket_id = ANY($1) ORDER BY created_at",
+                 FROM pebbles WHERE list_contains($1::UUID[], current_bucket_id) ORDER BY created_at",
                 &[&ids],
             )
             .await?
@@ -363,7 +353,7 @@ pub fn board(root: &Path) -> Result<Board, String> {
                 "SELECT id, description, status, created_at, bucket_id, target_bucket_id,
                         created_by, updated_at, delivered_commit_id, delivered_files, delivered_by,
                         delivered_at, accepted_by, note
-                 FROM expectations WHERE bucket_id = ANY($1) ORDER BY created_at",
+                 FROM expectations WHERE list_contains($1::UUID[], bucket_id) ORDER BY created_at",
                 &[&ids],
             )
             .await?
@@ -393,7 +383,7 @@ pub fn board(root: &Path) -> Result<Board, String> {
         let memberships: Vec<Membership> = db
             .query(
                 "SELECT holder_id, member_id FROM bucket_members
-                 WHERE holder_id = ANY($1) AND member_id = ANY($1) ORDER BY created_at",
+                 WHERE list_contains($1::UUID[], holder_id) AND list_contains($1::UUID[], member_id) ORDER BY created_at",
                 &[&ids],
             )
             .await?
@@ -405,13 +395,11 @@ pub fn board(root: &Path) -> Result<Board, String> {
 
     let (per_bucket, pebbles, expectations, memberships) = snapshot;
     let mut cards = Vec::new();
-    let mut all_locks = Vec::new();
-    for (bucket, (commit_count, last_commit, manifest, locks)) in buckets.iter().zip(per_bucket) {
-        let (files, scan_error) = match compare_working(bucket, &manifest, &locks) {
+    for (bucket, (commit_count, last_commit, manifest)) in buckets.iter().zip(per_bucket) {
+        let (files, scan_error) = match compare_working(bucket, &manifest) {
             Ok(files) => (files, None),
             Err(e) => (Vec::new(), Some(e)),
         };
-        all_locks.extend(locks.into_values());
         cards.push(BucketCard {
             id: bucket.id,
             name: bucket.name.clone(),
@@ -424,13 +412,11 @@ pub fn board(root: &Path) -> Result<Board, String> {
             kind: bucket.kind.clone(),
         });
     }
-    all_locks.sort_by(|a, b| b.created_at.cmp(&a.created_at));
     Ok(Board {
         buckets: cards,
         memberships,
         expectations,
         pebbles,
-        locks: all_locks,
     })
 }
 
@@ -444,7 +430,7 @@ pub fn activity(root: &Path, limit: i64) -> Result<Vec<ActivityItem>, String> {
             .query(
                 "SELECT c.id, c.bucket_id, c.message, c.created_at,
                         (SELECT COUNT(*) FROM files f WHERE f.commit_id = c.id)
-                 FROM commits c WHERE c.bucket_id = ANY($1)
+                 FROM commits c WHERE list_contains($1::UUID[], c.bucket_id)
                  ORDER BY c.created_at DESC, c.id DESC LIMIT $2",
                 &[&ids, &limit],
             )
