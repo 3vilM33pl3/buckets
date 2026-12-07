@@ -1,0 +1,66 @@
+# Arch Linux / Omarchy packages for Buckets, built from this checkout.
+#
+#   cd packaging/arch && makepkg -f
+#   sudo pacman -U buckets-*.pkg.tar.zst
+#
+# Gives three packages: buckets (CLI + MCP server), buckets-desktop and
+# buckets-server (with a systemd service and a `buckets` system user).
+pkgbase=buckets
+pkgname=(buckets buckets-desktop buckets-server)
+pkgver=0.5.0
+pkgrel=1
+pkgdesc="Version control for game assets, with expectations between buckets"
+arch=(x86_64)
+url="https://github.com/3vilM33pl3/buckets"
+license=(MIT)
+makedepends=(rust clang cmake webkit2gtk-4.1 gtk3 librsvg openssl)
+options=(!lto !debug)
+source=()
+
+_root="$(realpath "$startdir/../..")"
+
+build() {
+    export CARGO_TARGET_DIR="$srcdir/target"
+    # DuckDB is C++: a few parallel jobs keep the link steps within memory.
+    local jobs="${BUCKETS_JOBS:-4}"
+    cd "$_root"
+    cargo build --release --locked -j "$jobs" -p buckets -p buckets-mcp -p buckets-server
+    cargo build --release --locked -j "$jobs" \
+        --manifest-path buckets-desktop/src-tauri/Cargo.toml --features tauri/custom-protocol
+}
+
+package_buckets() {
+    depends=(gcc-libs glibc)
+    optdepends=('buckets-desktop: the desktop app'
+                'buckets-server: share repositories between people')
+    install -Dm755 "$srcdir/target/release/buckets" "$pkgdir/usr/bin/buckets"
+    install -Dm755 "$srcdir/target/release/buckets-mcp" "$pkgdir/usr/bin/buckets-mcp"
+    install -d "$pkgdir/usr/share/buckets/manual"
+    cp -r "$_root/docs/manual/." "$pkgdir/usr/share/buckets/manual/"
+    install -Dm644 "$_root/LICENSE-MIT" "$pkgdir/usr/share/licenses/buckets/LICENSE"
+}
+
+package_buckets-desktop() {
+    pkgdesc="Desktop app for Buckets: expectation map, pipeline board and visual diffs"
+    depends=(buckets webkit2gtk-4.1 gtk3 openssl)
+    install -Dm755 "$srcdir/target/release/buckets-desktop" "$pkgdir/usr/bin/buckets-desktop"
+    install -Dm644 "$_root/packaging/common/buckets-desktop.desktop" "$pkgdir/usr/share/applications/buckets-desktop.desktop"
+    local icons="$_root/buckets-desktop/src-tauri/icons"
+    install -Dm644 "$icons/32x32.png" "$pkgdir/usr/share/icons/hicolor/32x32/apps/buckets-desktop.png"
+    install -Dm644 "$icons/128x128.png" "$pkgdir/usr/share/icons/hicolor/128x128/apps/buckets-desktop.png"
+    install -Dm644 "$icons/128x128@2x.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/buckets-desktop.png"
+    install -Dm644 "$_root/LICENSE-MIT" "$pkgdir/usr/share/licenses/buckets-desktop/LICENSE"
+}
+
+package_buckets-server() {
+    pkgdesc="Buckets server: share Buckets repositories between people (sign-in through Authentik)"
+    depends=(gcc-libs glibc systemd)
+    backup=(etc/buckets-server/config.toml)
+    install=buckets-server.install
+    install -Dm755 "$srcdir/target/release/buckets-server" "$pkgdir/usr/bin/buckets-server"
+    install -Dm644 "$_root/packaging/common/buckets-server.service" "$pkgdir/usr/lib/systemd/system/buckets-server.service"
+    install -Dm640 "$_root/packaging/common/buckets-server.toml" "$pkgdir/etc/buckets-server/config.toml"
+    install -Dm644 "$startdir/buckets-server.sysusers" "$pkgdir/usr/lib/sysusers.d/buckets-server.conf"
+    install -Dm644 "$startdir/buckets-server.tmpfiles" "$pkgdir/usr/lib/tmpfiles.d/buckets-server.conf"
+    install -Dm644 "$_root/LICENSE-MIT" "$pkgdir/usr/share/licenses/buckets-server/LICENSE"
+}

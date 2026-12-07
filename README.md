@@ -87,34 +87,33 @@ cargo build --release
 # The binary will be at target/release/buckets
 ```
 
-### Debian Package
-
-Build and install as a Debian package for system-wide installation:
+### Debian and Ubuntu
 
 ```bash
-# Install build dependencies
-sudo apt-get install dpkg-dev debhelper devscripts cargo rustc pkg-config libssl-dev
-
-# Build the package (choose one method)
-./build-deb.sh                    # Full clean build (slower, first time)
-./build-deb-fast.sh               # Faster incremental build
-make -f Makefile.deb deb          # Using the Makefile
-dpkg-buildpackage -us -uc -b     # Using dpkg directly
-
-# Install the package
-sudo dpkg -i ../buckets_*.deb
-
-# If there are dependency issues
-sudo apt-get install -f
+packaging/debian/build.sh        # needs Docker; builds in a Debian 12 container
+sudo apt install ./target/deb/buckets_0.5.0_amd64.deb ./target/deb/buckets-desktop_0.5.0_amd64.deb
+sudo apt install ./target/deb/buckets-server_0.5.0_amd64.deb   # only on the server
 ```
 
-**Note**: The first build will take several minutes to download and compile all Rust dependencies. Subsequent builds using `build-deb-fast.sh` will be much faster as they reuse build artifacts.
+Three packages: `buckets` (the CLI and `buckets-mcp`, with the manual in
+`/usr/share/buckets/manual`), `buckets-desktop` (the app, in the launcher) and
+`buckets-server` (runs as the `buckets-server` systemd service; settings in
+`/etc/buckets-server/config.toml`). They are built on Debian 12, so they install on
+Debian 12+ and Ubuntu 22.04+. `ONLY="buckets buckets-server" packaging/debian/build.sh`
+builds a subset.
 
-To uninstall:
+### Arch Linux and Omarchy
+
 ```bash
-sudo apt-get remove buckets       # Remove package
-sudo apt-get purge buckets        # Remove package and config files
+cd packaging/arch
+makepkg -f
+sudo pacman -U buckets-0.5.0-1-x86_64.pkg.tar.zst buckets-desktop-0.5.0-1-x86_64.pkg.tar.zst
+sudo pacman -U buckets-server-0.5.0-1-x86_64.pkg.tar.zst      # only on the server
 ```
+
+The same three packages, built from this checkout. The server package adds a `buckets`
+system user and the `buckets-server` service; enable it with
+`sudo systemctl enable --now buckets-server` after editing its settings.
 
 ## Commands
 

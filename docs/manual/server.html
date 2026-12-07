@@ -40,10 +40,12 @@
 <p>The server holds the shared copy of every repository: each one's history in its own database, and the file contents of all of them, stored once by hash. People sign in through Authentik and sync through it. Every bucket has one owner, and the server refuses changes to a bucket from anyone else.</p>
 
 <h2>Install</h2>
-<p>On Debian or Ubuntu, build the package (in the source folder, needs Docker) and install it:</p>
-<pre><code>buckets-server/packaging/build-deb.sh
-sudo dpkg -i target/deb/buckets-server_*_amd64.deb</code></pre>
-<p>That adds a <code>buckets</code> system user, keeps data in <code>/var/lib/buckets-server</code>, reads <code>/etc/buckets-server/config.toml</code> and runs <code>buckets-server.service</code> on <code>127.0.0.1:8740</code>. Elsewhere, <code>cargo install --path buckets-server</code> and run <code>buckets-server --data &lt;folder&gt; serve --listen 127.0.0.1:8740</code>.</p>
+<p>The server is its own package; the people using Buckets install <code>buckets</code> and <code>buckets-desktop</code> instead. On Debian or Ubuntu (from the release page, or build them with <code>packaging/debian/build.sh</code>, which needs Docker):</p>
+<pre><code>sudo apt install ./buckets-server_0.5.0_amd64.deb</code></pre>
+<p>On Arch Linux or Omarchy (from the release page, or <code>makepkg</code> in <code>packaging/arch</code>):</p>
+<pre><code>sudo pacman -U buckets-server-0.5.0-1-x86_64.pkg.tar.zst
+sudo systemctl enable --now buckets-server</code></pre>
+<p>Both add a <code>buckets</code> system user, keep data in <code>/var/lib/buckets-server</code>, read <code>/etc/buckets-server/config.toml</code> and run the <code>buckets-server</code> service on <code>127.0.0.1:8740</code>. Elsewhere, <code>cargo install --path buckets-server</code> and run <code>buckets-server --data &lt;folder&gt; serve --listen 127.0.0.1:8740</code>.</p>
 
 <h2>Put it behind HTTPS</h2>
 <p>The server speaks plain HTTP on localhost; a reverse proxy gives it a name and TLS. With Caddy:</p>

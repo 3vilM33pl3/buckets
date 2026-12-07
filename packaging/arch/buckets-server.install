@@ -1,0 +1,11 @@
+post_install() {
+    echo ">> Edit /etc/buckets-server/config.toml (public_url, [oidc]), then:"
+    echo ">>   sudo systemctl enable --now buckets-server"
+    echo ">> It listens on 127.0.0.1:8740; put a reverse proxy with TLS in front."
+}
+
+post_upgrade() {
+    if systemctl is-active --quiet buckets-server; then
+        systemctl restart buckets-server
+    fi
+}

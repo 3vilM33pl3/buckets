@@ -1,0 +1,2 @@
+d /var/lib/buckets-server 0750 buckets buckets -
+z /etc/buckets-server/config.toml 0640 root buckets -

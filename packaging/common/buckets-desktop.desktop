@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Buckets
+GenericName=Game asset versions and expectations
+Comment=Expectation map, pipeline board and visual diffs for Buckets repositories
+Exec=buckets-desktop %F
+Icon=buckets-desktop
+Categories=Development;Graphics;
+Terminal=false
+StartupWMClass=buckets-desktop
