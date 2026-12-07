@@ -139,12 +139,30 @@ the point everyone syncs through. Nobody needs it to use Buckets alone.
 
 ```bash
 buckets-server --data /var/lib/buckets-server serve --listen 0.0.0.0:8740
-buckets-server --data /var/lib/buckets-server token add mara   # prints mara's sign-in token
+buckets-server --data /var/lib/buckets-server token add ci --admin   # a token for a build machine
 buckets-server --data /var/lib/buckets-server repo list
 ```
 
-Sign-in is by token for now; Authentik sign-in follows (see
-`docs/plans/duckdb-and-sync-server.md`).
+People sign in through Authentik (any OpenID Connect provider works). Put a
+`config.toml` in the data folder:
+
+```toml
+public_url = "https://buckets.example.com"   # where people reach the server
+
+[oidc]
+issuer = "https://auth.metatao.net/application/o/buckets/"
+client_id = "..."
+client_secret_file = "/etc/buckets-server/oidc-secret"
+admin_group = "buckets-admins"   # runs the server, creates repositories
+group_prefix = "buckets-"        # buckets-<repo>: member; buckets-<repo>-admins: can hand buckets over
+```
+
+In Authentik: create an OAuth2/OpenID provider (confidential client, redirect URI
+`https://buckets.example.com/auth/callback`, scopes `openid profile email`; the profile
+scope carries `groups`), an application for it with the slug `buckets`, and the groups
+above. Rights are read from the groups at every sign-in; login tokens last 30 days.
+Tokens made with `buckets-server token add <user> [--admin]` (build machines, or servers
+without a provider) are members of every repository; `--admin` also makes them admins.
 
 ### Repository Management
 
@@ -249,7 +267,8 @@ work with expectations and take what is delivered into buckets of their own, so 
 people never edit the same bucket.
 
 ```bash
-buckets link https://buckets.example.com --token <token>   # share this repository (made on the server if new)
+buckets login https://buckets.example.com                  # sign in through the browser (--device: no browser here)
+buckets link https://buckets.example.com                   # share this repository (made on the server if new)
 buckets clone https://buckets.example.com canalgame        # someone else gets a copy, files included
 buckets sync                                               # send your changes, bring in everyone else's
 buckets pull                                               # sync, then update working files

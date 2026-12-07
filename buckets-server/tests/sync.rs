@@ -99,8 +99,9 @@ fn start() -> (World, Person, Person) {
         });
     });
     let addr = rx.recv().unwrap_or_else(|e| panic!("{e}"));
+    // Mara runs the server (creates repositories); Sam is a member.
     let person = |name: &str| Person {
-        token: tokens::add(&data, name).unwrap_or_else(|e| panic!("{e}")),
+        token: tokens::add(&data, name, name == "mara").unwrap_or_else(|e| panic!("{e}")),
         tokens_file: dir.path().join(format!("tokens-{}.toml", name)),
     };
     let (mara, sam) = (person("mara"), person("sam"));

@@ -1324,7 +1324,7 @@ async function settingsDialog() {
         <div class="hint">Uses semantic search on the server. The first use downloads a 90 MB model, so adding an expectation can take a while.</div></div>
       ${st.repo ? `<div class="field"><label>Buckets server for ${esc(st.repo.name)}</label>
         <input class="input mono" name="remote" placeholder="https://buckets.example.com" value="${esc(st.repo.serverUrl || '')}">
-        <input class="input mono" name="token" type="password" placeholder="Sign-in token (only needed the first time)" style="margin-top:6px">
+        <input class="input mono" name="token" type="password" placeholder="Token (leave empty to sign in with your browser)" style="margin-top:6px">
         <div class="hint">Only needed to share this repository with others. Sync sends your changes and brings in theirs.</div></div>` : ''}
       <div class="field"><label>Identity</label><div class="row">${avatar(st.me)}<span class="mono">${esc(st.me)}</span></div>
         <div class="hint">Your buckets and commits carry this name. Set <span class="mono">BUCKETS_USER</span> before starting the app to change it.</div></div>`,
@@ -1353,7 +1353,11 @@ async function settingsDialog() {
   try {
     const { remote, token, ...patch } = result;
     await api.settings(patch);
-    if (st.repo && remote && remote !== (st.repo.serverUrl || '')) await api.action({ type: 'link', url: remote, token: token || null });
+    if (st.repo && remote && remote !== (st.repo.serverUrl || '')) {
+      // Without a token, sign in through the server's sign-in page (opens the browser).
+      if (!token) { toast('Signing in: finish in your browser'); await api.action({ type: 'login', url: remote }); }
+      await api.action({ type: 'link', url: remote, token: token || null });
+    }
     S.status = await api.status();
     applyTheme();
     toast('Settings saved');

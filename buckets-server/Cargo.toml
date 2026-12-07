@@ -28,10 +28,12 @@ thiserror = "2.0"
 toml = "0.8.23"
 blake3 = "1.8.2"
 rand = "0.8"
+sha2 = "0.10"
+base64 = "0.22"
+ureq = { version = "3.6", features = ["json"] }
 
 [dev-dependencies]
 tempfile = "3.20.0"
-ureq = { version = "3.6", features = ["json"] }
 
 [lints.clippy]
 unwrap_used = "deny"

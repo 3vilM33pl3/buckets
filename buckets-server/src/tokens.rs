@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
-//! Sign-in tokens: `tokens.toml` in the data folder maps the BLAKE3 hash of
-//! each token to a user name, so the file never holds a usable token.
-//! (Phase 4 adds Authentik sign-in; these stay for build machines.)
+//! Tokens made on the server's command line, for build machines and for
+//! servers without a sign-in provider. `tokens.toml` in the data folder maps
+//! the BLAKE3 hash of each token to `{ user, admin }`, so the file never holds
+//! a usable token. Such a user is a member of every repository; with `admin`
+//! also a server and repository admin.
 
 use std::fs;
 use std::path::Path;
@@ -21,19 +23,37 @@ fn load(data: &Path) -> toml::Table {
         .unwrap_or_default()
 }
 
-/// The user a token signs in as. Read fresh each time, so adding or revoking
-/// a token needs no restart.
-pub fn user_for(data: &Path, token: &str) -> Option<String> {
-    load(data).get(&hash(token))?.as_str().map(str::to_string)
+/// The user a token signs in as, and whether they are an admin. Read fresh
+/// each time, so adding or revoking a token needs no restart.
+pub fn user_for(data: &Path, token: &str) -> Option<(String, bool)> {
+    match load(data).get(&hash(token))? {
+        toml::Value::String(user) => Some((user.clone(), false)),
+        toml::Value::Table(t) => Some((
+            t.get("user")?.as_str()?.to_string(),
+            t.get("admin").and_then(|a| a.as_bool()).unwrap_or(false),
+        )),
+        _ => None,
+    }
+}
+
+fn user_of(v: &toml::Value) -> Option<&str> {
+    match v {
+        toml::Value::String(u) => Some(u),
+        toml::Value::Table(t) => t.get("user")?.as_str(),
+        _ => None,
+    }
 }
 
 /// Make a new token for `user`; returns it (it is not stored in the clear).
-pub fn add(data: &Path, user: &str) -> std::io::Result<String> {
+pub fn add(data: &Path, user: &str, admin: bool) -> std::io::Result<String> {
     let mut bytes = [0u8; 32];
     rand::thread_rng().fill_bytes(&mut bytes);
     let token: String = bytes.iter().map(|b| format!("{:02x}", b)).collect();
     let mut table = load(data);
-    table.insert(hash(&token), toml::Value::String(user.to_string()));
+    let mut entry = toml::Table::new();
+    entry.insert("user".into(), toml::Value::String(user.to_string()));
+    entry.insert("admin".into(), toml::Value::Boolean(admin));
+    table.insert(hash(&token), toml::Value::Table(entry));
     write(data, &table)?;
     Ok(token)
 }
@@ -42,7 +62,7 @@ pub fn add(data: &Path, user: &str) -> std::io::Result<String> {
 pub fn revoke(data: &Path, user: &str) -> std::io::Result<usize> {
     let mut table = load(data);
     let before = table.len();
-    table.retain(|_, v| v.as_str() != Some(user));
+    table.retain(|_, v| user_of(v) != Some(user));
     let n = before - table.len();
     write(data, &table)?;
     Ok(n)
@@ -68,8 +88,8 @@ mod tests {
     #[test]
     fn tokens_sign_in_until_revoked() {
         let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
-        let t = add(dir.path(), "mara").unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!(user_for(dir.path(), &t).as_deref(), Some("mara"));
+        let t = add(dir.path(), "mara", true).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(user_for(dir.path(), &t), Some(("mara".to_string(), true)));
         assert_eq!(user_for(dir.path(), "nope"), None);
         assert!(!fs::read_to_string(dir.path().join(FILE)).unwrap_or_default().contains(&t));
         assert_eq!(revoke(dir.path(), "mara").unwrap_or(0), 1);

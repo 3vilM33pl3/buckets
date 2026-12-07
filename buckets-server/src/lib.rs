@@ -19,6 +19,8 @@
 //! database and logs it with the next sequence number. Clients read the log
 //! from where they left off.
 
+pub mod auth;
+pub mod config;
 pub mod error;
 pub mod tokens;
 
@@ -42,19 +44,18 @@ use serde::Deserialize;
 use serde_json::Value as JsonValue;
 use uuid::Uuid;
 
+pub use auth::User;
 pub use error::ApiError;
 
 /// Everything the request handlers share.
 pub struct AppState {
     pub data: PathBuf,
-    server_db: DatabaseManager,
+    pub config: config::Config,
+    pub(crate) server_db: DatabaseManager,
     repos: Mutex<HashMap<Uuid, Arc<DatabaseManager>>>,
     objects: ObjectStore,
+    pub(crate) auth: auth::Pending,
 }
-
-/// The signed-in user of a request.
-#[derive(Clone, Debug)]
-pub struct User(pub String);
 
 const SERVER_SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS repositories (
@@ -80,13 +81,17 @@ impl AppState {
     pub async fn open(data: &Path) -> Result<Self, BucketError> {
         std::fs::create_dir_all(data.join("repos"))?;
         std::fs::create_dir_all(data.join("objects"))?;
+        let config = config::Config::load(data).map_err(BucketError::from)?;
         let server_db = DatabaseManager::open(&data.join("server.duckdb"))?;
         server_db.batch_execute(SERVER_SCHEMA).await?;
+        server_db.batch_execute(auth::SCHEMA).await?;
         Ok(Self {
             data: data.to_path_buf(),
+            config,
             server_db,
             repos: Mutex::new(HashMap::new()),
             objects: ObjectStore::at(data.join("objects")),
+            auth: auth::Pending::default(),
         })
     }
 
@@ -105,7 +110,16 @@ impl AppState {
         Ok(db)
     }
 
-    async fn find_repo(&self, name: &str) -> Result<(Uuid, Arc<DatabaseManager>), ApiError> {
+    async fn find_repo(&self, user: &User, name: &str) -> Result<(Uuid, Arc<DatabaseManager>), ApiError> {
+        if !user.member(self.config.group_prefix(), name) {
+            return Err(ApiError::Forbidden(format!(
+                "{} is not a member of {}. Ask an admin to add you to the group {}{} in Authentik.",
+                user.name,
+                name,
+                self.config.group_prefix(),
+                name
+            )));
+        }
         let name = name.to_string();
         let row = self
             .server_db
@@ -196,9 +210,10 @@ async fn require_user(
         .and_then(|v| v.strip_prefix("Bearer "))
         .map(str::trim)
         .ok_or_else(|| ApiError::Unauthorized("No sign-in token".into()))?;
-    let user = tokens::user_for(&state.data, token)
-        .ok_or_else(|| ApiError::Unauthorized("Unknown or revoked token".into()))?;
-    req.extensions_mut().insert(User(user));
+    let user = auth::authenticate(&state, token)
+        .await?
+        .ok_or_else(|| ApiError::Unauthorized("Unknown, expired or revoked token".into()))?;
+    req.extensions_mut().insert(user);
     Ok(next.run(req).await)
 }
 
@@ -208,6 +223,7 @@ async fn require_user(
 pub fn router(state: Arc<AppState>) -> Router {
     let api = Router::new()
         .route("/me", get(me))
+        .route("/logout", post(logout))
         .route("/repos", get(list_repos).post(create_repo))
         .route("/repos/{repo}/ops", get(pull_ops).post(push_ops))
         .route("/repos/{repo}/objects/missing", post(missing_objects))
@@ -220,18 +236,42 @@ pub fn router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/health", get(|| async { "ok" }))
         .nest("/api/v1", api)
+        .merge(auth::routes())
         .with_state(state)
 }
 
 async fn me(Extension(user): Extension<User>) -> Json<Me> {
     Json(Me {
-        user: user.0,
+        user: user.name,
         protocol: PROTOCOL_VERSION,
     })
 }
 
-async fn list_repos(State(state): State<Arc<AppState>>) -> Result<Json<Vec<RepoInfo>>, ApiError> {
-    Ok(Json(state.list_repos().await?))
+/// Sign out: forget the token this request came with.
+async fn logout(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Result<Json<JsonValue>, ApiError> {
+    if let Some(token) = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+    {
+        auth::revoke_token(&state.server_db, token.trim()).await?;
+    }
+    Ok(Json(serde_json::json!({ "signed_out": true })))
+}
+
+async fn list_repos(
+    State(state): State<Arc<AppState>>,
+    Extension(user): Extension<User>,
+) -> Result<Json<Vec<RepoInfo>>, ApiError> {
+    let prefix = state.config.group_prefix().to_string();
+    Ok(Json(
+        state
+            .list_repos()
+            .await?
+            .into_iter()
+            .filter(|r| user.member(&prefix, &r.name))
+            .collect(),
+    ))
 }
 
 async fn create_repo(
@@ -239,15 +279,23 @@ async fn create_repo(
     Extension(user): Extension<User>,
     Json(body): Json<CreateRepo>,
 ) -> Result<Json<RepoInfo>, ApiError> {
-    Ok(Json(state.create_repo(&body.name, &user.0).await?))
+    if !user.server_admin {
+        return Err(ApiError::Forbidden(format!(
+            "Only server admins (group {}) create repositories. Ask one to create {}.",
+            state.config.admin_group(),
+            body.name
+        )));
+    }
+    Ok(Json(state.create_repo(&body.name, &user.name).await?))
 }
 
 async fn missing_objects(
     State(state): State<Arc<AppState>>,
+    Extension(user): Extension<User>,
     UrlPath(repo): UrlPath<String>,
     Json(body): Json<MissingRequest>,
 ) -> Result<Json<MissingResponse>, ApiError> {
-    state.find_repo(&repo).await?;
+    state.find_repo(&user, &repo).await?;
     let missing = body
         .hashes
         .into_iter()
@@ -258,10 +306,11 @@ async fn missing_objects(
 
 async fn put_object(
     State(state): State<Arc<AppState>>,
+    Extension(user): Extension<User>,
     UrlPath((repo, hash)): UrlPath<(String, String)>,
     body: Body,
 ) -> Result<Response, ApiError> {
-    state.find_repo(&repo).await?;
+    state.find_repo(&user, &repo).await?;
     if !valid_hash(&hash) {
         return Err(ApiError::BadRequest("Not an object name".into()));
     }
@@ -278,9 +327,10 @@ async fn put_object(
 
 async fn get_object(
     State(state): State<Arc<AppState>>,
+    Extension(user): Extension<User>,
     UrlPath((repo, hash)): UrlPath<(String, String)>,
 ) -> Result<Response, ApiError> {
-    state.find_repo(&repo).await?;
+    state.find_repo(&user, &repo).await?;
     if !valid_hash(&hash) || !state.objects.contains(&hash) {
         return Err(ApiError::NotFound(format!("No object {}", hash)));
     }
@@ -304,10 +354,11 @@ const PAGE: i64 = 1000;
 
 async fn pull_ops(
     State(state): State<Arc<AppState>>,
+    Extension(user): Extension<User>,
     UrlPath(repo): UrlPath<String>,
     Query(q): Query<Since>,
 ) -> Result<Json<PullResponse>, ApiError> {
-    let (_, db) = state.find_repo(&repo).await?;
+    let (_, db) = state.find_repo(&user, &repo).await?;
     let since = q.since.unwrap_or(0);
     let rows = db
         .query(
@@ -351,7 +402,8 @@ async fn push_ops(
             PROTOCOL_VERSION, body.protocol
         )));
     }
-    let (_, db) = state.find_repo(&repo).await?;
+    let (_, db) = state.find_repo(&user, &repo).await?;
+    let repo_admin = user.repo_admin(state.config.group_prefix(), &repo);
     // Applying holds the repository database's connection across awaits, so
     // it runs on a blocking thread of its own.
     let handle = tokio::runtime::Handle::current();
@@ -359,7 +411,7 @@ async fn push_ops(
         handle.block_on(async {
             let mut results = Vec::with_capacity(body.ops.len());
             for op in body.ops {
-                results.push(apply_op(&state, &db, &user.0, op).await?);
+                results.push(apply_op(&state, &db, &user.name, repo_admin, op).await?);
             }
             Ok::<_, ApiError>(results)
         })
@@ -427,6 +479,7 @@ async fn check(
     state: &AppState,
     db: &DatabaseManager,
     user: &str,
+    repo_admin: bool,
     op: &Op,
     current: Option<&JsonValue>,
 ) -> Result<Verdict, BucketError> {
@@ -436,7 +489,10 @@ async fn check(
 
     match op.table.as_str() {
         "buckets" => {
-            if let Some(owner) = current_field("owner") {
+            if repo_admin && current.is_some() {
+                // Repository admins may change any bucket, and hand it to
+                // someone else (the owner field is kept as sent).
+            } else if let Some(owner) = current_field("owner") {
                 if owner != user {
                     return Ok(Verdict::Refuse(format!(
                         "Bucket {} belongs to {}; only they can change it. Ask for what you need with an expectation.",
@@ -526,7 +582,13 @@ async fn check(
     Ok(Verdict::Store(row))
 }
 
-async fn apply_op(state: &AppState, db: &DatabaseManager, user: &str, op: Op) -> Result<OpResult, ApiError> {
+async fn apply_op(
+    state: &AppState,
+    db: &DatabaseManager,
+    user: &str,
+    repo_admin: bool,
+    op: Op,
+) -> Result<OpResult, ApiError> {
     if let Some(seq) = db
         .query_opt("SELECT seq FROM ops WHERE op_id = $1", &[&op.op_id])
         .await?
@@ -537,7 +599,7 @@ async fn apply_op(state: &AppState, db: &DatabaseManager, user: &str, op: Op) ->
         return Ok(reject(format!("{} is not shared", op.table), None));
     }
     let current = rows::read_row(db, &op.table, &op.key).await?;
-    let stored = match check(state, db, user, &op, current.as_ref()).await? {
+    let stored = match check(state, db, user, repo_admin, &op, current.as_ref()).await? {
         Verdict::Refuse(reason) => return Ok(reject(reason, current)),
         Verdict::Unchanged => {
             let head: i64 = db.query_one("SELECT COALESCE(MAX(seq), 0) FROM ops", &[]).await?.get(0);

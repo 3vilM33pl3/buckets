@@ -73,8 +73,9 @@ buckets status</code></pre>
 
 <div class="step"><div class="n">4</div><div>
 <h3>Working with others</h3>
-<p>A repository on its own is yours alone, and needs nothing more. To work with other people, share it through a Buckets server. Your admin gives you its address and a sign-in token:</p>
-<pre><code>buckets link https://buckets.example.com --token &lt;token&gt;
+<p>A repository on its own is yours alone, and needs nothing more. To work with other people, share it through a Buckets server. Your admin gives you its address; you sign in with your usual account:</p>
+<pre><code>buckets login https://buckets.example.com
+buckets link https://buckets.example.com
 buckets sync     <span class="c"># send your changes, bring in everyone else's</span></code></pre>
 <p>The others then make their own copy with <code>buckets clone https://buckets.example.com canalgame</code>.</p>
 <p>More in <a href="everyday.html#sharing">Undo and sharing</a>.</p>

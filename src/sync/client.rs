@@ -114,6 +114,18 @@ pub fn save_token(url: &str, token: &str) -> Result<(), BucketError> {
     Ok(())
 }
 
+/// Remove the saved token for a server.
+pub fn forget_token(url: &str) -> Result<(), BucketError> {
+    let Some(path) = tokens_path() else { return Ok(()) };
+    let Ok(text) = fs::read_to_string(&path) else { return Ok(()) };
+    let mut table: toml::Table = text.parse().unwrap_or_default();
+    if table.remove(&normalize_url(url)).is_some() {
+        let text = toml::to_string(&table).map_err(|e| BucketError::from(e.to_string()))?;
+        write_atomically(&path, |w| std::io::Write::write_all(w, text.as_bytes()))?;
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
 // HTTP
 
@@ -175,8 +187,8 @@ impl Server {
             .unwrap_or_default();
         if status.as_u16() == 401 {
             return Err(BucketError::from(format!(
-                "{} refused: not signed in to {} ({}). Get a token from the server's admin and pass it with --token, or set BUCKETS_TOKEN.",
-                what, self.url, body
+                "{} refused: not signed in to {} ({}). Run `buckets login {}`.",
+                what, self.url, body, self.url
             )));
         }
         Err(BucketError::from(format!("{} failed ({}): {}", what, status, body)))

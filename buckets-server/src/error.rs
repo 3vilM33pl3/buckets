@@ -18,6 +18,12 @@ pub enum ApiError {
     Conflict(String),
     #[error("{0}")]
     Internal(String),
+    #[error("{0}")]
+    Forbidden(String),
+    #[error("{0}")]
+    BadGateway(String),
+    #[error("{0}")]
+    Gone(String),
 }
 
 impl IntoResponse for ApiError {
@@ -28,6 +34,9 @@ impl IntoResponse for ApiError {
             ApiError::BadRequest(_) => StatusCode::BAD_REQUEST,
             ApiError::Unauthorized(_) => StatusCode::UNAUTHORIZED,
             ApiError::Conflict(_) => StatusCode::CONFLICT,
+            ApiError::Forbidden(_) => StatusCode::FORBIDDEN,
+            ApiError::BadGateway(_) => StatusCode::BAD_GATEWAY,
+            ApiError::Gone(_) => StatusCode::GONE,
         };
         if status == StatusCode::INTERNAL_SERVER_ERROR {
             log::error!("{}", self);

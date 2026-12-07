@@ -14,6 +14,8 @@ pub enum Command {
     /// Bring this repository's data over from the PostgreSQL database older versions used
     ImportPostgres(ImportPostgresCommand),
     // Sharing objects with a remote store (e.g. a NAS mount)
+    Login(LoginCommand),
+    Logout(LogoutCommand),
     Link(LinkCommand),
     Unlink(UnlinkCommand),
     Clone(CloneCommand),
@@ -49,6 +51,8 @@ impl Command {
             Command::Revert(cmd) => &cmd.shared,
             Command::Rollback(cmd) => &cmd.shared,
             Command::Stash(cmd) => &cmd.shared,
+            Command::Login(cmd) => &cmd.shared,
+            Command::Logout(cmd) => &cmd.shared,
             Command::Link(cmd) => &cmd.shared,
             Command::Unlink(cmd) => &cmd.shared,
             Command::Clone(cmd) => &cmd.shared,
@@ -190,6 +194,37 @@ pub enum StashAction {
     List,
     /// Delete the most recent stash without applying it
     Drop,
+}
+
+#[derive(Args, Clone)]
+#[command(
+    about = "Sign in to a Buckets server (through its sign-in page, e.g. Authentik)",
+    long_about = "Sign in to a Buckets server. Opens the server's sign-in page in your browser and saves the token \
+it gives back, so link, clone and sync work. Only needed to share; Buckets works without it. \
+Without a URL, signs in to the server this repository is linked to."
+)]
+pub struct LoginCommand {
+    #[clap(flatten)]
+    pub shared: SharedArguments,
+
+    #[clap(help = "Server address, e.g. https://buckets.example.com")]
+    pub url: Option<String>,
+
+    #[clap(long, help = "For a computer without a browser: show a code to enter on another device")]
+    pub device: bool,
+
+    #[clap(long, help = "Print the sign-in address instead of opening a browser")]
+    pub no_browser: bool,
+}
+
+#[derive(Args, Clone)]
+#[command(about = "Sign out of a Buckets server (forget the saved token)")]
+pub struct LogoutCommand {
+    #[clap(flatten)]
+    pub shared: SharedArguments,
+
+    #[clap(help = "Server address (default: the one this repository is linked to)")]
+    pub url: Option<String>,
 }
 
 #[derive(Args, Clone)]

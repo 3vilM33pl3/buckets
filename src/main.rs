@@ -101,6 +101,8 @@ fn dispatch() -> Result<(), BucketError> {
         Command::Rollback(command) => commands::rollback::Rollback::new(command).execute()?,
         Command::Stash(command) => commands::stash::Stash::new(command).execute()?,
         // Locks and remote store
+        Command::Login(command) => commands::remote::Login::new(command).execute()?,
+        Command::Logout(command) => commands::remote::Logout::new(command).execute()?,
         Command::Link(command) => commands::remote::Link::new(command).execute()?,
         Command::Unlink(command) => commands::remote::Unlink::new(command).execute()?,
         Command::Clone(command) => commands::remote::CloneRepo::new(command).execute()?,
@@ -141,7 +143,9 @@ fn command_requires_repository(command: &Command) -> bool {
         | Command::Schema(_)
         | Command::Completions(_)
         | Command::Config(_)
-        | Command::Clone(_) => false,
+        | Command::Clone(_)
+        | Command::Login(_)
+        | Command::Logout(_) => false,
         Command::Doctor(args) => args.use_repo,
         _ => true,
     }

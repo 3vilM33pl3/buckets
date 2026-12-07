@@ -58,9 +58,10 @@ buckets stash drop       <span class="c"># or delete it without applying it</spa
 <p><code>buckets stash</code> on its own is the same as <code>buckets stash save</code>. <code>pop</code> refuses when the bucket has uncommitted changes; add <code>--force</code> to apply anyway.</p>
 
 <h2 id="sharing">Sharing between machines</h2>
-<p>Each repository keeps its history (commits, expectations, holders) in its own database, <code>.buckets/buckets.duckdb</code>. To work with other people, or on several machines, share it through a <strong>Buckets server</strong>. Your server's admin gives you its address and a sign-in token.</p>
+<p>Each repository keeps its history (commits, expectations, holders) in its own database, <code>.buckets/buckets.duckdb</code>. To work with other people, or on several machines, share it through a <strong>Buckets server</strong>. Your admin gives you its address and adds you to the right group in Authentik. Sign in once with <code>buckets login</code>: it opens the sign-in page in your browser. On a machine without a browser, <code>buckets login --device</code> shows a code to enter on your phone or laptop instead.</p>
 <div class="note"><p>Every bucket has one owner, the person who made it. Others don't change it: they ask for work with an expectation and take what is delivered into a bucket of their own. So two people never edit the same bucket, and there is nothing to lock.</p></div>
-<pre><code>buckets link https://buckets.example.com --token &lt;token&gt;  <span class="c"># share this repository (once)</span>
+<pre><code>buckets login https://buckets.example.com                 <span class="c"># sign in (once a month)</span>
+buckets link https://buckets.example.com                  <span class="c"># share this repository (once)</span>
 buckets clone https://buckets.example.com canalgame       <span class="c"># or: get a copy someone shared</span>
 buckets sync                                              <span class="c"># send your changes, bring in everyone else's</span>
 buckets pull                                              <span class="c"># sync, then bring your folders up to the latest commits</span>

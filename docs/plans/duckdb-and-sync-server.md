@@ -12,6 +12,11 @@ Progress:
   version. Still open from the ownership decisions: copying delivered files into the
   receiver's bucket on accept, and `create --from`. The read-only dashboard routes of the
   old buckets-server were dropped.
+- Phase 4 (Authentik login): done. Server brokers OIDC (browser with PKCE, device code),
+  keeps users and 30-day login tokens; rights from groups (`buckets-admins`,
+  `buckets-<repo>`, `buckets-<repo>-admins`). `buckets login` / `logout`; desktop signs in
+  from Settings. Tested against a stand-in provider; the real Authentik application on
+  auth.metatao.net still has to be created.
 
 ## Goal
 

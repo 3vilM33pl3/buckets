@@ -168,6 +168,8 @@ enum Action {
     Stash { bucket_id: Uuid, pop: bool, message: Option<String> },
     Push,
     Pull { bucket_id: Uuid, force: bool },
+    /// Sign in to a Buckets server through its sign-in page (`buckets login`).
+    Login { url: String },
     /// Share the repository through a Buckets server (`buckets link`).
     Link { url: String, token: Option<String> },
     /// Put buckets in a holding bucket (`holder add`), or take them out.
@@ -248,6 +250,7 @@ fn action_args(root: &Path, action: Action) -> Result<(PathBuf, Vec<String>), St
             }
             (bucket(bucket_id)?.abs, args)
         }
+        Action::Login { url } => (root.to_path_buf(), vec![s("login"), url]),
         Action::Link { url, token } => {
             let mut args = vec![s("link"), url];
             if let Some(t) = token.filter(|t| !t.is_empty()) {

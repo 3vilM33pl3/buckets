@@ -16,7 +16,10 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use walkdir::WalkDir;
 
-use crate::args::{CloneCommand, LinkCommand, PullCommand, PushCommand, SyncCommand, UnlinkCommand};
+use crate::args::{
+    CloneCommand, LinkCommand, LoginCommand, LogoutCommand, PullCommand, PushCommand, SyncCommand,
+    UnlinkCommand,
+};
 use crate::commands::BucketCommand;
 use crate::data::bucket::{read_bucket_info, Bucket, BucketTrait};
 use crate::data::identity::local_identity;
@@ -108,6 +111,87 @@ fn print_json<T: Serialize>(value: &T) {
     match serde_json::to_string_pretty(value) {
         Ok(text) => println!("{}", text),
         Err(e) => eprintln!("Error serializing to JSON: {}", e),
+    }
+}
+
+/// The server meant: the one given, or the one this repository is linked to.
+fn server_url(given: Option<&String>) -> Result<String, BucketError> {
+    if let Some(u) = given {
+        return Ok(normalize_url(u));
+    }
+    let root = repo_root().map_err(|_| {
+        BucketError::from("Give the server address, e.g. `buckets login https://buckets.example.com`")
+    })?;
+    load_link(&root)?
+        .map(|l| l.url)
+        .ok_or_else(|| BucketError::from("This repository is not linked; give the server address"))
+}
+
+pub struct Login {
+    args: LoginCommand,
+}
+
+impl BucketCommand for Login {
+    type Args = LoginCommand;
+
+    fn new(args: &Self::Args) -> Self {
+        Self { args: args.clone() }
+    }
+
+    fn execute(&self) -> Result<(), BucketError> {
+        let url = server_url(self.args.url.as_ref())?;
+        let host = crate::data::identity::local_identity();
+        let token = if self.args.device {
+            crate::sync::login::login_device(&url, |d| {
+                println!(
+                    "On any device, open {}\nand sign in; the code is {}",
+                    d.verification_uri, d.user_code
+                );
+                println!("Waiting...");
+            })?
+        } else {
+            let open = !self.args.no_browser && std::env::var_os("BUCKETS_NO_BROWSER").is_none();
+            crate::sync::login::login_browser(&url, &format!("buckets login ({})", host), |addr| {
+                println!("Sign in at: {}", addr);
+                if open && webbrowser::open(addr).is_err() {
+                    println!("(Could not open a browser; open the address above yourself.)");
+                }
+                use std::io::Write;
+                let _ = std::io::stdout().flush();
+            })?
+        };
+        save_token(&url, &token.token)?;
+        if self.args.shared.json {
+            print_json(&serde_json::json!({ "server": url, "user": token.user, "expires_in_days": token.expires_in_days }));
+        } else {
+            println!("Signed in to {} as {}.", url, token.user);
+        }
+        Ok(())
+    }
+}
+
+pub struct Logout {
+    args: LogoutCommand,
+}
+
+impl BucketCommand for Logout {
+    type Args = LogoutCommand;
+
+    fn new(args: &Self::Args) -> Self {
+        Self { args: args.clone() }
+    }
+
+    fn execute(&self) -> Result<(), BucketError> {
+        let url = server_url(self.args.url.as_ref())?;
+        if let Some(token) = token_for(&url) {
+            // Best effort: the server forgets it; the local copy goes either way.
+            let _ = crate::sync::login::logout(&url, &token);
+        }
+        crate::sync::client::forget_token(&url)?;
+        if !self.args.shared.json {
+            println!("Signed out of {}.", url);
+        }
+        Ok(())
     }
 }
 

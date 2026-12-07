@@ -89,7 +89,9 @@
 <h2 id="sharing">Sharing</h2>
 <table>
   <tr><th>Command</th><th>What it does</th><th>Run in</th></tr>
-  <tr><td><code>buckets link &lt;server&gt;</code></td><td>Share the repository through a Buckets server, making it there if needed (<code>--repo</code> names it; default the folder name). <code>--token</code> signs in and is saved for next time. Your buckets become owned by your server account. Without a server address, shows the current link.</td><td>Repository</td></tr>
+  <tr><td><code>buckets login &lt;server&gt;</code></td><td>Sign in through the server's sign-in page in your browser; the token is saved for 30 days. <code>--device</code> shows a code to enter on another device instead; <code>--no-browser</code> only prints the address.</td><td>Anywhere</td></tr>
+  <tr><td><code>buckets logout [server]</code></td><td>Sign out: the server forgets the token and so does this computer.</td><td>Anywhere</td></tr>
+  <tr><td><code>buckets link &lt;server&gt;</code></td><td>Share the repository through a Buckets server, making it there if needed (<code>--repo</code> names it; default the folder name). <code>--token</code> uses a token from the server's admin instead of <code>login</code>. Your buckets become owned by your server account. Without a server address, shows the current link.</td><td>Repository</td></tr>
   <tr><td><code>buckets unlink</code></td><td>Stop syncing. Nothing is deleted.</td><td>Repository</td></tr>
   <tr><td><code>buckets clone &lt;server&gt; &lt;name&gt; [folder]</code></td><td>Make a copy of a repository from a server, with every bucket's files.</td><td>Where the copy should go</td></tr>
   <tr><td><code>buckets sync</code></td><td>Send your changes (commits with their files, buckets, holders, expectation steps) and bring in everyone else's. Working files are not touched. <code>buckets push</code> is the same.</td><td>Repository</td></tr>

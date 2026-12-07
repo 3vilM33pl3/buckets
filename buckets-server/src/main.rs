@@ -47,7 +47,12 @@ enum Cmd {
 #[derive(Subcommand, Debug)]
 enum TokenCmd {
     /// Make a token for a user and print it (it is shown once)
-    Add { user: String },
+    Add {
+        user: String,
+        /// Also a server admin (creates repositories, hands buckets over)
+        #[arg(long)]
+        admin: bool,
+    },
     /// Remove all tokens of a user
     Revoke { user: String },
 }
@@ -74,8 +79,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match args.command.unwrap_or(Cmd::Serve {
         listen: std::env::var("BUCKETS_SERVER_LISTEN").unwrap_or_else(|_| "127.0.0.1:8740".into()),
     }) {
-        Cmd::Token { action: TokenCmd::Add { user } } => {
-            println!("{}", tokens::add(&args.data, &user)?);
+        Cmd::Token { action: TokenCmd::Add { user, admin } } => {
+            println!("{}", tokens::add(&args.data, &user, admin)?);
         }
         Cmd::Token { action: TokenCmd::Revoke { user } } => {
             println!("Revoked {} token(s) of {}", tokens::revoke(&args.data, &user)?, user);
