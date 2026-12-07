@@ -21,6 +21,10 @@ Progress:
   (create, hand a bucket over through the operation log), tokens (revoke), settings with a
   provider check. Admin sign-in with Authentik or an admin token; HttpOnly SameSite
   cookie plus a per-session form token.
+- Phase 6 (packaging and docs): .deb with a hardened systemd unit (built in a Debian 12
+  container so it runs on Debian/Ubuntu; a native build on Arch needs glibc 2.44), config in
+  /etc/buckets-server, manual chapter "Running a Buckets server". Waiting on: the server's
+  host and address, and the Authentik application.
 
 ## Goal
 

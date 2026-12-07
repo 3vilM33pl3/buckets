@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Running a Buckets server · Buckets manual</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+  <nav class="side" aria-label="Manual">
+    <a class="brand" href="index.html"><span>●</span> Buckets manual</a>
+    <h4>Start here</h4>
+    <ul>
+      <li><a href="index.html">What Buckets is</a></li>
+    </ul>
+    <h4>Quickstarts</h4>
+    <ul>
+      <li><a href="quickstart-repository.html">1. Set up a repository</a></li>
+      <li><a href="quickstart-bucket.html">2. Create and fill a bucket</a></li>
+      <li><a href="quickstart-expectation.html">3. Your first expectation</a></li>
+    </ul>
+    <h4>Guides</h4>
+    <ul>
+      <li><a href="buckets-in-buckets.html">Buckets in buckets</a></li>
+      <li><a href="everyday.html">Undo and sharing</a></li>
+      <li><a href="desktop-and-claude.html">Desktop app and Claude</a></li>
+      <li><a href="server.html" aria-current="page">Running a Buckets server</a></li>
+    </ul>
+    <h4>Reference</h4>
+    <ul>
+      <li><a href="commands.html">Command reference</a></li>
+      <li><a href="troubleshooting.html">Troubleshooting</a></li>
+    </ul>
+  </nav>
+  <main>
+<h1>Running a Buckets server</h1>
+<p class="lede">For whoever looks after the shared copy. People using Buckets alone never need one.</p>
+
+<p>The server holds the shared copy of every repository: each one's history in its own database, and the file contents of all of them, stored once by hash. People sign in through Authentik and sync through it. Every bucket has one owner, and the server refuses changes to a bucket from anyone else.</p>
+
+<h2>Install</h2>
+<p>On Debian or Ubuntu, build the package (in the source folder, needs Docker) and install it:</p>
+<pre><code>buckets-server/packaging/build-deb.sh
+sudo dpkg -i target/deb/buckets-server_*_amd64.deb</code></pre>
+<p>That adds a <code>buckets</code> system user, keeps data in <code>/var/lib/buckets-server</code>, reads <code>/etc/buckets-server/config.toml</code> and runs <code>buckets-server.service</code> on <code>127.0.0.1:8740</code>. Elsewhere, <code>cargo install --path buckets-server</code> and run <code>buckets-server --data &lt;folder&gt; serve --listen 127.0.0.1:8740</code>.</p>
+
+<h2>Put it behind HTTPS</h2>
+<p>The server speaks plain HTTP on localhost; a reverse proxy gives it a name and TLS. With Caddy:</p>
+<pre><code>buckets.example.com {
+    reverse_proxy 127.0.0.1:8740
+}</code></pre>
+<p>Uploads can be large (whole scenes), so don't cap the request size in the proxy.</p>
+
+<h2>Set up sign-in in Authentik</h2>
+<ol>
+  <li>In the Authentik admin, create an <b>OAuth2/OpenID Provider</b>: client type <i>Confidential</i>, redirect URI <code>https://buckets.example.com/auth/callback</code>, scopes <code>openid</code>, <code>profile</code> and <code>email</code> (the profile scope carries the user's groups).</li>
+  <li>Create an <b>Application</b> for it with the slug <code>buckets</code>. Its issuer is then <code>https://auth.metatao.net/application/o/buckets/</code>.</li>
+  <li>Create the groups: <code>buckets-admins</code> for the people who run the server, and per repository <code>buckets-&lt;repo&gt;</code> (members) and <code>buckets-&lt;repo&gt;-admins</code> (may hand a bucket to someone else).</li>
+  <li>Put the client id and secret in the server's settings:</li>
+</ol>
+<pre><code>public_url = "https://buckets.example.com"
+
+[oidc]
+issuer = "https://auth.metatao.net/application/o/buckets/"
+client_id = "…"
+client_secret_file = "/etc/buckets-server/oidc-secret"
+admin_group = "buckets-admins"
+group_prefix = "buckets-"</code></pre>
+<p>Then <code>sudo systemctl restart buckets-server</code>. Rights are read from the groups each time someone signs in, and a sign-in lasts 30 days. People in no Buckets group are turned away.</p>
+
+<h2>Repositories and people</h2>
+<p>Open <code>https://buckets.example.com/admin</code> and sign in as a member of <code>buckets-admins</code>. There you see everyone who has signed in and their groups (and can turn an account off), create repositories, hand a bucket to a new owner when someone leaves, revoke sign-ins and check the settings. An admin can also create a repository by running <code>buckets link</code> in it.</p>
+<p>Build machines and servers without Authentik use tokens made on the server:</p>
+<pre><code>sudo -u buckets buckets-server --data /var/lib/buckets-server token add build-01        <span class="c"># member of every repository</span>
+sudo -u buckets buckets-server --data /var/lib/buckets-server token add ops --admin     <span class="c"># also an admin</span>
+sudo -u buckets buckets-server --data /var/lib/buckets-server token revoke build-01</code></pre>
+<p>The token is printed once; use it with <code>buckets link &lt;server&gt; --token &lt;token&gt;</code> or <code>BUCKETS_TOKEN</code>.</p>
+
+<h2>Backups</h2>
+<p>Everything is in the data folder: <code>server.duckdb</code> (repositories, people, sign-ins), <code>repos/</code> (one database per repository) and <code>objects/</code> (file contents). Stop the service, copy the folder, start it again. The objects never change once written, so incremental copies of <code>objects/</code> are cheap.</p>
+    <div class="next"><a href="desktop-and-claude.html">← Desktop app and Claude</a><a href="commands.html">Command reference →</a></div>
+    <footer>Buckets 0.5.0 manual.</footer>
+  </main>
+</div>
+</body>
+</html>

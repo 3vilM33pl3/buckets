@@ -1,0 +1,35 @@
+[Unit]
+Description=Buckets server (shared repositories, sign-in through Authentik)
+Documentation=https://github.com/3vilM33pl3/buckets
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=buckets
+Group=buckets
+Environment=BUCKETS_SERVER_DATA=/var/lib/buckets-server
+Environment=BUCKETS_SERVER_CONFIG=/etc/buckets-server/config.toml
+# Listens on localhost; put a reverse proxy with TLS in front (see the manual).
+Environment=BUCKETS_SERVER_LISTEN=127.0.0.1:8740
+ExecStart=/usr/bin/buckets-server serve
+Restart=on-failure
+RestartSec=3
+StateDirectory=buckets-server
+StateDirectoryMode=0750
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+ReadWritePaths=/var/lib/buckets-server
+
+[Install]
+WantedBy=multi-user.target

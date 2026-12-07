@@ -25,6 +25,7 @@
       <li><a href="buckets-in-buckets.html">Buckets in buckets</a></li>
       <li><a href="everyday.html" aria-current="page">Undo and sharing</a></li>
       <li><a href="desktop-and-claude.html">Desktop app and Claude</a></li>
+      <li><a href="server.html">Running a Buckets server</a></li>
     </ul>
     <h4>Reference</h4>
     <ul>
@@ -81,7 +82,7 @@ buckets commit "Ben changes y"</code></pre>
 <p>If both copies changed the same file, <code>pull</code> reports a conflict, keeps this copy's version and <code>commit</code> keeps refusing. Decide which version wins: <code>buckets pull --force</code> takes the other one (it overwrites all uncommitted edits in the bucket, so stash first what you want to keep).</p>
 <p>Your copy remembers the commit it was last committed or pulled at in <code>.b/head</code>. Copies made before this check existed are checked from their next commit or pull on.</p>
     <div class="next"><a href="buckets-in-buckets.html">← Buckets in buckets</a><a href="desktop-and-claude.html">Desktop app and Claude →</a></div>
-    <footer>Buckets 0.4.1 manual. Every command shown here was run against a real repository while writing it.</footer>
+    <footer>Buckets 0.5.0 manual. Every command shown here was run against a real repository while writing it.</footer>
   </main>
 </div>
 </body>

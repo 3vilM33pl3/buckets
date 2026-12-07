@@ -1,0 +1,13 @@
+# Buckets server settings. Restart after changing: systemctl restart buckets-server
+#
+# Where people reach the server (through your reverse proxy). Needed for sign-in.
+# public_url = "https://buckets.example.com"
+#
+# Sign-in through Authentik (or any OpenID Connect provider). Without this
+# section only tokens made with `buckets-server token add` work.
+# [oidc]
+# issuer = "https://auth.metatao.net/application/o/buckets/"
+# client_id = "paste from Authentik"
+# client_secret_file = "/etc/buckets-server/oidc-secret"   # readable by the buckets user only
+# admin_group = "buckets-admins"      # runs the server, creates repositories
+# group_prefix = "buckets-"           # buckets-<repo>: member, buckets-<repo>-admins: repository admin

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! `config.toml` in the data folder.
+//! `config.toml` in the data folder (or `BUCKETS_SERVER_CONFIG`).
 //!
 //! ```toml
 //! # Address people reach the server on (used for the sign-in redirect).
@@ -64,8 +64,12 @@ impl Oidc {
 }
 
 impl Config {
+    /// `BUCKETS_SERVER_CONFIG` when set (the package uses
+    /// /etc/buckets-server/config.toml), else `config.toml` in the data folder.
     pub fn load(data: &Path) -> Result<Self, String> {
-        let path = data.join("config.toml");
+        let path = std::env::var_os("BUCKETS_SERVER_CONFIG")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| data.join("config.toml"));
         if !path.is_file() {
             return Ok(Self::default());
         }
