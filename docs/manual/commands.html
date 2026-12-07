@@ -89,16 +89,18 @@
 <h2 id="sharing">Sharing</h2>
 <table>
   <tr><th>Command</th><th>What it does</th><th>Run in</th></tr>
-  <tr><td><code>buckets remote set &lt;folder&gt;</code></td><td>Use a shared folder (for example a NAS mount) as the remote store. <code>remote show</code> and <code>remote unset</code> show and remove it; <code>BUCKETS_REMOTE</code> overrides it.</td><td>Repository</td></tr>
-  <tr><td><code>buckets push</code></td><td>Copy committed files the remote store doesn't have yet.</td><td>Repository</td></tr>
-  <tr><td><code>buckets pull</code></td><td>Bring the working files up to the latest commit, fetching what's needed from the remote store. Keeps your edits to files nobody else changed; reports a conflict for files you both changed. <code>--force</code> also overwrites uncommitted edits.</td><td>Repository or bucket folder</td></tr>
+  <tr><td><code>buckets link &lt;server&gt;</code></td><td>Share the repository through a Buckets server, making it there if needed (<code>--repo</code> names it; default the folder name). <code>--token</code> signs in and is saved for next time. Your buckets become owned by your server account. Without a server address, shows the current link.</td><td>Repository</td></tr>
+  <tr><td><code>buckets unlink</code></td><td>Stop syncing. Nothing is deleted.</td><td>Repository</td></tr>
+  <tr><td><code>buckets clone &lt;server&gt; &lt;name&gt; [folder]</code></td><td>Make a copy of a repository from a server, with every bucket's files.</td><td>Where the copy should go</td></tr>
+  <tr><td><code>buckets sync</code></td><td>Send your changes (commits with their files, buckets, holders, expectation steps) and bring in everyone else's. Working files are not touched. <code>buckets push</code> is the same.</td><td>Repository</td></tr>
+  <tr><td><code>buckets pull</code></td><td>Sync, then bring the working files up to the latest commit. Keeps your edits to files nobody else changed; reports a conflict for files changed in both places. <code>--force</code> also overwrites uncommitted edits.</td><td>Repository or bucket folder</td></tr>
 </table>
 
 <h2 id="environment">Environment variables</h2>
 <table>
   <tr><th>Variable</th><th>Effect</th></tr>
   <tr><td><code>BUCKETS_USER</code></td><td>The name buckets, commits and deliveries are recorded under (default <code>user@machine</code>).</td></tr>
-  <tr><td><code>BUCKETS_REMOTE</code></td><td>Remote store folder, overriding <code>buckets remote set</code>.</td></tr>
+  <tr><td><code>BUCKETS_TOKEN</code></td><td>Server sign-in token, instead of the one saved by <code>link</code> or <code>clone</code>.</td></tr>
   <tr><td><code>BUCKETS_NO_EMBEDDINGS</code></td><td>Set to <code>1</code> to skip the duplicate check in <code>expect</code>.</td></tr>
 </table>
 
@@ -107,7 +109,8 @@
   <tr><th>Where</th><th>What</th></tr>
   <tr><td><code>.buckets/config</code></td><td>Repository settings.</td></tr>
   <tr><td><code>.buckets/objects/</code></td><td>Compressed file contents, stored once per distinct file.</td></tr>
-  <tr><td><code>.buckets/remote.toml</code></td><td>The remote store setting.</td></tr>
+  <tr><td><code>.buckets/link.toml</code></td><td>The server and repository this copy syncs with, and your account there.</td></tr>
+  <tr><td><code>~/.config/buckets/tokens.toml</code></td><td>Your server sign-in tokens (readable only by you).</td></tr>
   <tr><td><code>&lt;bucket&gt;/.b/info</code></td><td>The bucket's name and id.</td></tr>
   <tr><td><code>&lt;bucket&gt;/.b/head</code></td><td>The commit this copy was last committed or pulled at, so <code>commit</code> can tell when you're behind.</td></tr>
   <tr><td><code>&lt;bucket&gt;/.b/stash.json</code></td><td>The bucket's stashes.</td></tr>

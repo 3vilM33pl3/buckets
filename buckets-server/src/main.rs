@@ -1,35 +1,68 @@
 // SPDX-License-Identifier: MIT
+//! `buckets-server`: run the server, or manage its tokens and repositories.
 
-mod config;
-mod db;
-mod error;
-mod models;
-mod routes;
-
-use clap::Parser;
-use config::ServerArgs;
-use log::info;
-use once_cell::sync::OnceCell;
 use std::path::PathBuf;
 use std::sync::Arc;
+
+use buckets_server::{tokens, AppState};
+use clap::{Parser, Subcommand};
+use log::info;
 use tokio::net::TcpListener;
 
-/// The repository database this server reads.
-static DB_PATH: OnceCell<PathBuf> = OnceCell::new();
+#[derive(Parser, Debug)]
+#[command(name = "buckets-server", version, about = "The Buckets server: lets people sync their repositories")]
+struct Args {
+    /// Where the server keeps its databases and files
+    #[arg(long, env = "BUCKETS_SERVER_DATA", default_value = "/var/lib/buckets-server")]
+    data: PathBuf,
 
-/// Open the repository database read only for one request. The handle is
-/// dropped when the request is done, so the CLI can keep writing.
-pub async fn repo_db() -> Result<Arc<buckets::db::DatabaseManager>, buckets::errors::BucketError> {
-    let path = DB_PATH
-        .get()
-        .ok_or_else(|| buckets::errors::BucketError::DatabaseError("no repository".into()))?;
-    Ok(Arc::new(buckets::db::DatabaseManager::open_read_only(path)?))
+    /// Enable verbose logging
+    #[arg(short, long, global = true)]
+    verbose: bool,
+
+    #[command(subcommand)]
+    command: Option<Cmd>,
+}
+
+#[derive(Subcommand, Debug)]
+enum Cmd {
+    /// Serve the API (the default)
+    Serve {
+        /// Address to listen on
+        #[arg(long, env = "BUCKETS_SERVER_LISTEN", default_value = "127.0.0.1:8740")]
+        listen: String,
+    },
+    /// Sign-in tokens for people and build machines
+    Token {
+        #[command(subcommand)]
+        action: TokenCmd,
+    },
+    /// Repositories on this server
+    Repo {
+        #[command(subcommand)]
+        action: RepoCmd,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum TokenCmd {
+    /// Make a token for a user and print it (it is shown once)
+    Add { user: String },
+    /// Remove all tokens of a user
+    Revoke { user: String },
+}
+
+#[derive(Subcommand, Debug)]
+enum RepoCmd {
+    /// Create a repository
+    Create { name: String },
+    /// List repositories
+    List,
 }
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args = ServerArgs::parse();
-
+    let args = Args::parse();
     env_logger::Builder::new()
         .filter_level(if args.verbose {
             log::LevelFilter::Debug
@@ -38,28 +71,39 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .init();
 
-    let repo = std::fs::canonicalize(&args.repo)?;
-    let buckets_dir = buckets::utils::utils::find_bucket_repo(&repo)
-        .ok_or_else(|| format!("{} is not inside a buckets repository", repo.display()))?;
-    let path = buckets::db::prepare_database(&buckets_dir)?;
-    info!("Serving repository database {}", path.display());
-    let _ = DB_PATH.set(path);
-
-    let router = routes::build_router();
-    let addr = format!("{}:{}", args.host, args.port);
-    let listener = TcpListener::bind(&addr).await?;
-    info!("Server listening on {addr}");
-
-    axum::serve(listener, router)
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
-
+    match args.command.unwrap_or(Cmd::Serve {
+        listen: std::env::var("BUCKETS_SERVER_LISTEN").unwrap_or_else(|_| "127.0.0.1:8740".into()),
+    }) {
+        Cmd::Token { action: TokenCmd::Add { user } } => {
+            println!("{}", tokens::add(&args.data, &user)?);
+        }
+        Cmd::Token { action: TokenCmd::Revoke { user } } => {
+            println!("Revoked {} token(s) of {}", tokens::revoke(&args.data, &user)?, user);
+        }
+        Cmd::Repo { action } => {
+            let state = AppState::open(&args.data).await?;
+            match action {
+                RepoCmd::Create { name } => {
+                    let r = state.create_repo(&name, "admin").await?;
+                    println!("Created {} ({})", r.name, r.id);
+                }
+                RepoCmd::List => {
+                    for r in state.list_repos().await? {
+                        println!("{}\t{}\t{}", r.name, r.id, r.created_at);
+                    }
+                }
+            }
+        }
+        Cmd::Serve { listen } => {
+            let state = Arc::new(AppState::open(&args.data).await?);
+            let listener = TcpListener::bind(&listen).await?;
+            info!("Buckets server on http://{} (data in {})", listen, args.data.display());
+            buckets_server::serve(listener, state, async {
+                let _ = tokio::signal::ctrl_c().await;
+                info!("Shutting down");
+            })
+            .await?;
+        }
+    }
     Ok(())
-}
-
-async fn shutdown_signal() {
-    tokio::signal::ctrl_c()
-        .await
-        .expect("failed to install Ctrl+C handler");
-    info!("Shutting down");
 }

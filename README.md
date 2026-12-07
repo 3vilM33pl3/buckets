@@ -133,9 +133,18 @@ Commands print a reminder in repositories that still need it.
 
 ### buckets-server
 
-`buckets-server --repo <path>` serves one repository read only over HTTP
-(buckets, commits, expectations, pebbles, graph and search). It opens the repository's
-database only for the length of each request.
+`buckets-server` is a separate install that makes Buckets multi-user: it holds the
+shared copy of every repository (metadata in DuckDB, file contents by hash) and is
+the point everyone syncs through. Nobody needs it to use Buckets alone.
+
+```bash
+buckets-server --data /var/lib/buckets-server serve --listen 0.0.0.0:8740
+buckets-server --data /var/lib/buckets-server token add mara   # prints mara's sign-in token
+buckets-server --data /var/lib/buckets-server repo list
+```
+
+Sign-in is by token for now; Authentik sign-in follows (see
+`docs/plans/duckdb-and-sync-server.md`).
 
 ### Repository Management
 
@@ -234,25 +243,29 @@ buckets stash pop               # re-apply the newest stash
 buckets stash drop
 ```
 
-### Sharing between machines
-File contents can be copied to a remote object store, which is any directory (for
-example a NAS mount). Metadata stays in the repository's own database; sharing it
-between people comes with the Buckets server (see docs/plans/duckdb-and-sync-server.md).
+### Sharing through a server
+Every bucket has one owner. Only the owner commits to it or changes it; others ask for
+work with expectations and take what is delivered into buckets of their own, so two
+people never edit the same bucket.
 
 ```bash
-buckets remote set /mnt/nas/buckets-objects   # stored in .buckets/remote.toml
-buckets push                                  # copy committed objects the remote lacks
-buckets pull                                  # bring working files up to the latest commit
-buckets pull --force                          # also overwrite local, uncommitted edits
+buckets link https://buckets.example.com --token <token>   # share this repository (made on the server if new)
+buckets clone https://buckets.example.com canalgame        # someone else gets a copy, files included
+buckets sync                                               # send your changes, bring in everyone else's
+buckets pull                                               # sync, then update working files
+buckets pull --force                                       # also overwrite local, uncommitted edits
+buckets link                                               # show the link; `buckets unlink` stops syncing
 ```
 
-`BUCKETS_REMOTE` overrides the configured path. `pull` only fetches the objects the latest
-commit needs, keeps untracked files, and never overwrites a local edit without `--force`.
+`push` is the same as `sync`. A sync sends only rows changed since the last one and the
+files new commits need; the server refuses changes you may not make (another person's
+bucket) and the copy goes back to the server's version. Tokens are saved per server in
+`~/.config/buckets/tokens.toml`; `BUCKETS_TOKEN` overrides.
 
-A commit stores the whole bucket, so `commit` refuses when someone committed to the bucket
-since your last pull (your copy would put back their files' older versions). Run
-`buckets pull`, which keeps your edits to files nobody else changed, then commit.
-`buckets commit --force` commits anyway. The copy's base commit is kept in `.b/head`.
+A commit stores the whole bucket, so `commit` refuses when the bucket has commits this
+copy doesn't have yet (made on another of your machines). Run `buckets pull`, which keeps
+your edits to files nobody else changed, then commit. The copy's base commit is kept in
+`.b/head`.
 
 ### Expectations and Workflow
 

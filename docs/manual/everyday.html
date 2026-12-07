@@ -58,16 +58,17 @@ buckets stash drop       <span class="c"># or delete it without applying it</spa
 <p><code>buckets stash</code> on its own is the same as <code>buckets stash save</code>. <code>pop</code> refuses when the bucket has uncommitted changes; add <code>--force</code> to apply anyway.</p>
 
 <h2 id="sharing">Sharing between machines</h2>
-<p>Each repository keeps its history (commits, expectations, holders) in its own database, <code>.buckets/buckets.duckdb</code>. Sharing that history with other people will go through a Buckets server, which is being built. File contents can already travel through a <strong>remote store</strong>: any folder you can reach from several machines, such as a NAS mount or a network share.</p>
+<p>Each repository keeps its history (commits, expectations, holders) in its own database, <code>.buckets/buckets.duckdb</code>. To work with other people, or on several machines, share it through a <strong>Buckets server</strong>. Your server's admin gives you its address and a sign-in token.</p>
 <div class="note"><p>Every bucket has one owner, the person who made it. Others don't change it: they ask for work with an expectation and take what is delivered into a bucket of their own. So two people never edit the same bucket, and there is nothing to lock.</p></div>
-<pre><code>buckets remote set /mnt/nas/canalgame-objects   <span class="c"># once per repository copy</span>
-buckets push                                    <span class="c"># send the files of your commits</span>
-buckets pull                                    <span class="c"># bring your folders up to the latest commits</span>
-buckets pull --force                            <span class="c"># also overwrite your uncommitted edits</span></code></pre>
-<p><code>pull</code> fetches only the files the latest commit needs, keeps files that aren't under version control, and never overwrites an uncommitted edit unless you add <code>--force</code>. It says "kept your edit" for files you changed that nobody else did, and "conflict" for files you both changed. <code>buckets remote show</code> shows the setting and <code>buckets remote unset</code> removes it. The <code>BUCKETS_REMOTE</code> environment variable overrides it.</p>
+<pre><code>buckets link https://buckets.example.com --token &lt;token&gt;  <span class="c"># share this repository (once)</span>
+buckets clone https://buckets.example.com canalgame       <span class="c"># or: get a copy someone shared</span>
+buckets sync                                              <span class="c"># send your changes, bring in everyone else's</span>
+buckets pull                                              <span class="c"># sync, then bring your folders up to the latest commits</span>
+buckets pull --force                                      <span class="c"># also overwrite your uncommitted edits</span></code></pre>
+<p><code>sync</code> sends your new commits (with their files), buckets and expectation steps, and brings in everyone else's; working files stay as they are. <code>pull</code> also updates the files, fetching only what the latest commits need. It keeps files that aren't under version control and never overwrites an uncommitted edit unless you add <code>--force</code>. If the server refuses a change you may not make, such as one to someone else's bucket, <code>sync</code> says so and your copy goes back to the server's version. <code>buckets link</code> on its own shows where the repository syncs; <code>buckets unlink</code> stops syncing without deleting anything.</p>
 
 <h3 id="behind">Pull before you commit</h3>
-<p>A commit saves the whole bucket as it is on your disk. If someone else committed to the bucket since your last pull, your copy still has their files' older versions, and committing would put those back. So <code>commit</code> refuses and lists the commits you don't have yet:</p>
+<p>A commit saves the whole bucket as it is on your disk. If you committed to the bucket on another machine since this copy's last pull, this copy still has the older versions, and committing would put those back. So <code>commit</code> refuses and lists the commits you don't have yet (the server refuses such a commit too):</p>
 <pre><code>buckets commit "Ben changes y"
 <span class="o">Commit refused: this bucket has commits you haven't pulled yet:
   2026-12-06 16:40  Anna changes x
@@ -76,7 +77,7 @@ buckets pull
 <span class="o">art: at 5d0c… (1 updated, 0 removed, 1 object(s) fetched)
   kept your edit: y.txt</span>
 buckets commit "Ben changes y"</code></pre>
-<p>If you both changed the same file, <code>pull</code> reports a conflict, keeps your version and <code>commit</code> keeps refusing. Decide whose version wins: <code>buckets pull --force</code> takes theirs (it overwrites all your uncommitted edits in the bucket, so stash first what you want to keep), and <code>buckets commit --force</code> keeps yours and replaces theirs. Locking such files beforehand avoids the situation.</p>
+<p>If both copies changed the same file, <code>pull</code> reports a conflict, keeps this copy's version and <code>commit</code> keeps refusing. Decide which version wins: <code>buckets pull --force</code> takes the other one (it overwrites all uncommitted edits in the bucket, so stash first what you want to keep).</p>
 <p>Your copy remembers the commit it was last committed or pulled at in <code>.b/head</code>. Copies made before this check existed are checked from their next commit or pull on.</p>
     <div class="next"><a href="buckets-in-buckets.html">← Buckets in buckets</a><a href="desktop-and-claude.html">Desktop app and Claude →</a></div>
     <footer>Buckets 0.4.1 manual. Every command shown here was run against a real repository while writing it.</footer>

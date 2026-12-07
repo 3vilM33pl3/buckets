@@ -200,37 +200,26 @@ mod tests {
 
     #[test]
     #[serial]
-    fn push_and_pull_share_objects_through_a_remote_directory() {
+    fn pull_brings_an_old_checkout_up_to_the_latest_commit() {
+        // Fetching from a server is covered by buckets-server's tests; here
+        // the objects are local and only the working files are behind.
         let Some(fx) = fixture_or_skip() else { return };
         let b = fx.bucket_dir.clone();
-        let remote = tempfile::tempdir().unwrap();
-        let remote_path = remote.path().join("objects");
-        buckets(
-            &fx.repo_dir,
-            &["remote", "set", remote_path.to_str().unwrap()],
-        )
-        .success();
 
         fs::write(b.join("a.uasset"), "a1").unwrap();
         fs::write(b.join("b.uasset"), "b1").unwrap();
         buckets(&b, &["commit", "one"]).success();
-        let pushed = json(&fx.repo_dir, &["push", "--json"]);
-        assert_eq!(pushed["objects_copied"], 2);
 
-        // Simulate a second machine: same database, empty local store and an old checkout.
-        fs::remove_dir_all(fx.repo_dir.join(".buckets").join("objects")).unwrap();
         fs::write(b.join("a.uasset"), "a2").unwrap();
         fs::write(b.join("c.uasset"), "c1").unwrap();
         fs::remove_file(b.join("b.uasset")).unwrap();
         buckets(&b, &["commit", "two"]).success();
-        buckets(&fx.repo_dir, &["push"]).success();
 
-        // Go back to the first state locally, as if this machine had not seen commit two.
+        // Go back to the first state locally, as if this copy had not seen commit two.
         fs::write(b.join("a.uasset"), "a1").unwrap();
         fs::write(b.join("b.uasset"), "b1").unwrap();
         fs::remove_file(b.join("c.uasset")).unwrap();
         fs::write(b.join("untracked.txt"), "mine").unwrap();
-        fs::remove_dir_all(fx.repo_dir.join(".buckets").join("objects")).unwrap();
 
         let pulled = json(&b, &["pull", "--json"]);
         assert_eq!(pulled[0]["conflicts"], serde_json::json!([]));
@@ -277,24 +266,16 @@ mod tests {
     fn pull_handles_file_to_directory_changes() {
         let Some(fx) = fixture_or_skip() else { return };
         let b = fx.bucket_dir.clone();
-        let remote = tempfile::tempdir().unwrap();
-        buckets(
-            &fx.repo_dir,
-            &["remote", "set", remote.path().to_str().unwrap()],
-        )
-        .success();
 
         // Commit one: `asset` is a file.
         fs::write(b.join("asset"), "flat").unwrap();
         buckets(&b, &["commit", "flat"]).success();
-        buckets(&fx.repo_dir, &["push"]).success();
 
         // Commit two: `asset` becomes a directory.
         fs::remove_file(b.join("asset")).unwrap();
         fs::create_dir_all(b.join("asset")).unwrap();
         fs::write(b.join("asset").join("model.blend"), "nested").unwrap();
         buckets(&b, &["commit", "nested"]).success();
-        buckets(&fx.repo_dir, &["push"]).success();
 
         // Old checkout with the file: pull turns it into the directory.
         fs::remove_dir_all(b.join("asset")).unwrap();
@@ -310,7 +291,6 @@ mod tests {
         fs::remove_dir_all(b.join("asset")).unwrap();
         fs::write(b.join("asset"), "flat again").unwrap();
         buckets(&b, &["commit", "flat again"]).success();
-        buckets(&fx.repo_dir, &["push"]).success();
         fs::remove_file(b.join("asset")).unwrap();
         fs::create_dir_all(b.join("asset")).unwrap();
         fs::write(b.join("asset").join("model.blend"), "nested").unwrap();

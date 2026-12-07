@@ -37,7 +37,10 @@ const BUSY_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Schema migrations, applied in order. Never edit one that has shipped;
 /// add a new one instead.
-const MIGRATIONS: &[(i32, &str)] = &[(1, include_str!("sql/duckdb/V1__schema.sql"))];
+const MIGRATIONS: &[(i32, &str)] = &[
+    (1, include_str!("sql/duckdb/V1__schema.sql")),
+    (2, include_str!("sql/duckdb/V2__sync.sql")),
+];
 
 /// Path of the database for the repository whose `.buckets` folder is given.
 pub fn db_path(buckets_dir: &Path) -> PathBuf {
@@ -64,6 +67,12 @@ impl<T: ToParam> ToParam for Option<T> {
             Some(v) => v.to_value(),
             None => Value::Null,
         }
+    }
+}
+
+impl ToParam for Value {
+    fn to_value(&self) -> Value {
+        self.clone()
     }
 }
 

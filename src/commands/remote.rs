@@ -1,41 +1,40 @@
-//! Sharing objects between machines through a remote store.
+// SPDX-License-Identifier: MIT
+//! Sharing a repository through a Buckets server.
 //!
-//! Commit metadata already lives in the shared PostgreSQL database, so only
-//! file contents need to travel. The remote is a directory (typically a NAS
-//! mount such as `/mnt/nas/buckets-objects`) laid out exactly like the local
-//! `.buckets/objects` store. `push` copies every committed object the remote
-//! lacks; `pull` brings the working files of a bucket up to its latest commit,
-//! fetching only the objects that commit needs.
+//! `link` connects a repository to a repository on a server (making it there
+//! if needed); `clone` makes a new copy from a server. `sync` (and `push`)
+//! send this copy's changes and bring in everyone else's: buckets, commits,
+//! holders, expectations and the file contents commits need. `pull` syncs and
+//! then brings the working files up to their buckets' latest commits.
+//! Metadata lives in the repository's own database; the server is the shared
+//! copy everyone syncs through.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
-use uuid::Uuid;
+use serde::Serialize;
 use walkdir::WalkDir;
 
-use crate::args::{PullCommand, PushCommand, RemoteAction, RemoteCommand};
+use crate::args::{CloneCommand, LinkCommand, PullCommand, PushCommand, SyncCommand, UnlinkCommand};
 use crate::commands::BucketCommand;
 use crate::data::bucket::{read_bucket_info, Bucket, BucketTrait};
-use crate::data::manifest::{known_hashes_by_path, load_commit_with_store, referenced_hashes};
+use crate::data::identity::local_identity;
+use crate::data::manifest::{known_hashes_by_path, load_commit_with_store};
+use crate::db::{get_database, DatabaseManager};
 use crate::errors::BucketError;
-use crate::db::get_database;
+use crate::sync::client::{
+    claim_local_buckets, load_link, normalize_url, remove_link, save_link, save_token, sync,
+    token_for, Server, SyncReport,
+};
 use crate::utils::head;
 use crate::utils::object_store::{
-    is_safe_relative, remove_file_and_prune, unsafe_path_error, write_atomically, ObjectStore,
+    is_safe_relative, remove_file_and_prune, unsafe_path_error, ObjectStore,
 };
 use crate::utils::runtime::RuntimeManager;
 use crate::utils::scan::scan_bucket;
 use crate::utils::utils::{find_bucket_path, find_bucket_repo};
 use crate::CURRENT_DIR;
-
-const REMOTE_FILE: &str = "remote.toml";
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct RemoteConfig {
-    pub path: PathBuf,
-}
 
 fn repo_root() -> Result<PathBuf, BucketError> {
     let current_dir = CURRENT_DIR.with(|dir| dir.clone());
@@ -46,43 +45,43 @@ fn repo_root() -> Result<PathBuf, BucketError> {
         .ok_or(BucketError::NotInRepo)
 }
 
-fn remote_file(repo_root: &Path) -> PathBuf {
-    repo_root.join(".buckets").join(REMOTE_FILE)
-}
-
-/// The configured remote: `BUCKETS_REMOTE` wins over `.buckets/remote.toml`.
-pub fn load_remote(repo_root: &Path) -> Result<Option<RemoteConfig>, BucketError> {
-    if let Ok(path) = std::env::var("BUCKETS_REMOTE") {
-        if !path.trim().is_empty() {
-            return Ok(Some(RemoteConfig {
-                path: PathBuf::from(path),
-            }));
-        }
-    }
-    let file = remote_file(repo_root);
-    if !file.is_file() {
-        return Ok(None);
-    }
-    let text = fs::read_to_string(&file)?;
-    let config: RemoteConfig = toml::from_str(&text)
-        .map_err(|e| BucketError::from(format!("Invalid {}: {}", file.display(), e).as_str()))?;
-    Ok(Some(config))
-}
-
-fn require_remote(repo_root: &Path) -> Result<ObjectStore, BucketError> {
-    let config = load_remote(repo_root)?.ok_or_else(|| {
-        BucketError::from("No remote store configured. Run `buckets remote set <path>` first.")
+fn require_link(root: &Path) -> Result<(crate::sync::client::Link, Server), BucketError> {
+    let link = load_link(root)?.ok_or_else(|| {
+        BucketError::from(
+            "This repository is not linked to a server. Run `buckets link <server-url>` first.",
+        )
     })?;
-    if !config.path.is_dir() {
-        return Err(BucketError::from(
-            format!(
-                "Remote store {} is not reachable (is the NAS mounted?)",
-                config.path.display()
-            )
-            .as_str(),
-        ));
+    let server = Server::for_url(&link.url);
+    Ok((link, server))
+}
+
+fn print_report(report: &SyncReport) {
+    println!(
+        "Synced with {} ({}): sent {} change(s){}, received {}.",
+        report.server,
+        report.repo,
+        report.sent,
+        if report.objects_uploaded > 0 {
+            format!(" and {} file(s)", report.objects_uploaded)
+        } else {
+            String::new()
+        },
+        report.received
+    );
+    for name in &report.new_buckets {
+        println!("  new bucket from the server: {}", name);
     }
-    Ok(ObjectStore::at(config.path))
+    for reason in &report.refused {
+        println!("  refused, put back as on the server: {}", reason);
+    }
+}
+
+fn run_sync(root: &Path) -> Result<SyncReport, BucketError> {
+    let (link, server) = require_link(root)?;
+    RuntimeManager::block_on(async {
+        let db = get_database().await?;
+        sync(&db, root, &server, &link).await
+    })
 }
 
 /// Every bucket directory in the repository with its metadata, at any depth.
@@ -112,12 +111,12 @@ fn print_json<T: Serialize>(value: &T) {
     }
 }
 
-pub struct Remote {
-    args: RemoteCommand,
+pub struct Link {
+    args: LinkCommand,
 }
 
-impl BucketCommand for Remote {
-    type Args = RemoteCommand;
+impl BucketCommand for Link {
+    type Args = LinkCommand;
 
     fn new(args: &Self::Args) -> Self {
         Self { args: args.clone() }
@@ -125,45 +124,174 @@ impl BucketCommand for Remote {
 
     fn execute(&self) -> Result<(), BucketError> {
         let root = repo_root()?;
-        match &self.args.action {
-            RemoteAction::Set { path } => {
-                let path = if path.is_absolute() {
-                    path.clone()
-                } else {
-                    CURRENT_DIR.with(|dir| dir.join(path))
-                };
-                fs::create_dir_all(&path)?;
-                let text = toml::to_string(&RemoteConfig { path: path.clone() })
-                    .map_err(|e| BucketError::from(e.to_string().as_str()))?;
-                write_atomically(&remote_file(&root), |w| {
-                    std::io::Write::write_all(w, text.as_bytes())
-                })?;
-                println!("Remote store set to {}", path.display());
+        let Some(url) = &self.args.url else {
+            let link = load_link(&root)?;
+            match (&link, self.args.shared.json) {
+                (_, true) => print_json(&link),
+                (Some(l), false) => println!("{} on {} (as {})", l.repo, l.url, l.user),
+                (None, false) => println!("Not linked to a server"),
             }
-            RemoteAction::Show => match load_remote(&root)? {
-                Some(config) if self.args.shared.json => print_json(&config),
-                Some(config) => println!("{}", config.path.display()),
-                None if self.args.shared.json => println!("null"),
-                None => println!("No remote store configured"),
-            },
-            RemoteAction::Unset => {
-                let file = remote_file(&root);
-                if file.exists() {
-                    fs::remove_file(file)?;
-                }
-                println!("Remote store removed");
+            return Ok(());
+        };
+        let url = normalize_url(url);
+        let token = self.args.token.clone().or_else(|| token_for(&url));
+        let server = Server::new(&url, token.clone());
+        let me = server.me()?;
+        if let Some(t) = &self.args.token {
+            save_token(&url, t)?;
+        }
+        let repo = match &self.args.repo {
+            Some(r) => r.clone(),
+            None => root
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .ok_or_else(|| BucketError::from("Give the repository a name with --repo"))?,
+        };
+        if !server.repos()?.iter().any(|r| r.name == repo) {
+            server.create_repo(&repo)?;
+            if !self.args.shared.json {
+                println!("Created repository {} on {}", repo, url);
             }
+        }
+        let link = crate::sync::client::Link {
+            url: url.clone(),
+            repo,
+            user: me.user.clone(),
+        };
+        let report = RuntimeManager::block_on(async {
+            let db = get_database().await?;
+            claim_local_buckets(&db, &local_identity(), &me.user).await?;
+            save_link(&root, &link)?;
+            sync(&db, &root, &server, &link).await
+        })?;
+        if self.args.shared.json {
+            print_json(&report);
+        } else {
+            println!("Linked to {} on {} as {}", link.repo, link.url, link.user);
+            print_report(&report);
         }
         Ok(())
     }
 }
 
-#[derive(Serialize, Default)]
-struct PushSummary {
-    remote: String,
-    objects_copied: usize,
-    objects_already_there: usize,
-    missing_locally: Vec<String>,
+pub struct Unlink {
+    args: UnlinkCommand,
+}
+
+impl BucketCommand for Unlink {
+    type Args = UnlinkCommand;
+
+    fn new(args: &Self::Args) -> Self {
+        Self { args: args.clone() }
+    }
+
+    fn execute(&self) -> Result<(), BucketError> {
+        let root = repo_root()?;
+        remove_link(&root)?;
+        if !self.args.shared.json {
+            println!("No longer linked to a server. Nothing was deleted.");
+        }
+        Ok(())
+    }
+}
+
+#[derive(Serialize)]
+struct CloneSummary {
+    path: String,
+    sync: SyncReport,
+    buckets: Vec<PullSummary>,
+}
+
+pub struct CloneRepo {
+    args: CloneCommand,
+}
+
+impl BucketCommand for CloneRepo {
+    type Args = CloneCommand;
+
+    fn new(args: &Self::Args) -> Self {
+        Self { args: args.clone() }
+    }
+
+    fn execute(&self) -> Result<(), BucketError> {
+        let url = normalize_url(&self.args.url);
+        let token = self.args.token.clone().or_else(|| token_for(&url));
+        let server = Server::new(&url, token);
+        let me = server.me()?;
+        if !server.repos()?.iter().any(|r| r.name == self.args.repo) {
+            return Err(BucketError::from(format!(
+                "There is no repository called {} on {}",
+                self.args.repo, url
+            )));
+        }
+        if let Some(t) = &self.args.token {
+            save_token(&url, t)?;
+        }
+        let here = CURRENT_DIR.with(|dir| dir.clone());
+        let dir = here.join(self.args.dir.clone().unwrap_or_else(|| PathBuf::from(&self.args.repo)));
+        if dir.exists() {
+            return Err(BucketError::from(format!("{} already exists", dir.display())));
+        }
+        let name = dir
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .ok_or_else(|| BucketError::from("Pick a folder name"))?;
+        let parent = dir.parent().map(Path::to_path_buf).unwrap_or(here);
+        crate::commands::init::create_repository(&name, &parent)?;
+
+        let link = crate::sync::client::Link {
+            url,
+            repo: self.args.repo.clone(),
+            user: me.user,
+        };
+        save_link(&dir, &link)?;
+        let db = DatabaseManager::open(&crate::db::db_path(&dir.join(".buckets")))?;
+        let report = RuntimeManager::block_on(sync(&db, &dir, &server, &link))?;
+        let mut buckets = Vec::new();
+        for (bucket, path) in discover_buckets(&dir) {
+            buckets.push(pull_bucket(&db, &dir, Some((&server, &link.repo)), &bucket, &path, false)?);
+        }
+        let summary = CloneSummary {
+            path: dir.display().to_string(),
+            sync: report,
+            buckets,
+        };
+        if self.args.shared.json {
+            print_json(&summary);
+        } else {
+            let files: usize = summary.buckets.iter().map(|b| b.updated.len()).sum();
+            println!(
+                "Cloned {} into {}: {} bucket(s), {} file(s).",
+                link.repo,
+                summary.path,
+                summary.buckets.len(),
+                files
+            );
+        }
+        Ok(())
+    }
+}
+
+pub struct Sync {
+    args: SyncCommand,
+}
+
+impl BucketCommand for Sync {
+    type Args = SyncCommand;
+
+    fn new(args: &Self::Args) -> Self {
+        Self { args: args.clone() }
+    }
+
+    fn execute(&self) -> Result<(), BucketError> {
+        let report = run_sync(&repo_root()?)?;
+        if self.args.shared.json {
+            print_json(&report);
+        } else {
+            print_report(&report);
+        }
+        Ok(())
+    }
 }
 
 pub struct Push {
@@ -178,70 +306,14 @@ impl BucketCommand for Push {
     }
 
     fn execute(&self) -> Result<(), BucketError> {
-        let root = repo_root()?;
-        let remote = require_remote(&root)?;
-        let local = ObjectStore::for_repo(&root);
-        let buckets = discover_buckets(&root);
-        let ids: Vec<Uuid> = buckets.iter().map(|(b, _)| b.id).collect();
-
-        let hashes = RuntimeManager::block_on(async {
-            let db = get_database().await?;
-            referenced_hashes(&db, &ids).await
-        })?;
-
-        let mut summary = PushSummary {
-            remote: remote.root().display().to_string(),
-            ..Default::default()
-        };
-        let legacy_dirs: Vec<&PathBuf> = buckets.iter().map(|(_, p)| p).collect();
-        for hash in hashes {
-            if remote.contains(&hash) {
-                summary.objects_already_there += 1;
-                continue;
-            }
-            let source = local.locate(&hash, None).or_else(|| {
-                legacy_dirs
-                    .iter()
-                    .find_map(|dir| local.locate(&hash, Some(dir)))
-            });
-            match source {
-                Some(path) => {
-                    remote.put_raw(&path, &hash)?;
-                    summary.objects_copied += 1;
-                }
-                None => summary.missing_locally.push(hash),
-            }
-        }
-
+        let report = run_sync(&repo_root()?)?;
         if self.args.shared.json {
-            print_json(&summary);
+            print_json(&report);
         } else {
-            println!(
-                "Pushed {} object(s) to {} ({} already there)",
-                summary.objects_copied, summary.remote, summary.objects_already_there
-            );
-            if !summary.missing_locally.is_empty() {
-                println!(
-                    "{} object(s) are not on this machine; push them from the machine that committed them.",
-                    summary.missing_locally.len()
-                );
-            }
+            print_report(&report);
         }
         Ok(())
     }
-}
-
-#[derive(Serialize, Default, Debug)]
-pub struct PullSummary {
-    pub bucket: String,
-    pub commit_id: Option<String>,
-    pub updated: Vec<String>,
-    pub removed: Vec<String>,
-    /// Local edits to files that did not change upstream: kept as they are.
-    pub kept: Vec<String>,
-    /// Local edits to files that changed upstream (or that can't be told apart): not updated.
-    pub conflicts: Vec<String>,
-    pub objects_fetched: usize,
 }
 
 pub struct Pull {
@@ -257,9 +329,18 @@ impl BucketCommand for Pull {
 
     fn execute(&self) -> Result<(), BucketError> {
         let root = repo_root()?;
-        let remote = load_remote(&root)?
-            .filter(|c| c.path.is_dir())
-            .map(|c| ObjectStore::at(c.path));
+        let link = load_link(&root)?;
+        let server = link.as_ref().map(|l| Server::for_url(&l.url));
+        if link.is_some() {
+            let report = run_sync(&root)?;
+            if !self.args.shared.json {
+                print_report(&report);
+            }
+        }
+        let remote = match (&server, &link) {
+            (Some(s), Some(l)) => Some((s, l.repo.as_str())),
+            _ => None,
+        };
         let current_dir = CURRENT_DIR.with(|dir| dir.clone());
 
         // Inside a bucket: pull that bucket. At the repository root: pull all of them.
@@ -268,15 +349,10 @@ impl BucketCommand for Pull {
             None => discover_buckets(&root),
         };
 
+        let db = crate::db::get_database_sync()?;
         let mut summaries = Vec::new();
         for (bucket, path) in targets {
-            summaries.push(pull_bucket(
-                &root,
-                remote.as_ref(),
-                &bucket,
-                &path,
-                self.args.force,
-            )?);
+            summaries.push(pull_bucket(&db, &root, remote, &bucket, &path, self.args.force)?);
         }
 
         if self.args.shared.json {
@@ -314,11 +390,24 @@ impl BucketCommand for Pull {
     }
 }
 
-/// Remove directories left empty by deleting `file`, up to (not including) `root`.
+#[derive(Serialize, Default, Debug)]
+pub struct PullSummary {
+    pub bucket: String,
+    pub commit_id: Option<String>,
+    pub updated: Vec<String>,
+    pub removed: Vec<String>,
+    /// Local edits to files that did not change upstream: kept as they are.
+    pub kept: Vec<String>,
+    /// Local edits to files that changed upstream (or that can't be told apart): not updated.
+    pub conflicts: Vec<String>,
+    pub objects_fetched: usize,
+}
+
 /// Bring one bucket's working files up to its latest commit.
 pub fn pull_bucket(
+    db: &DatabaseManager,
     repo_root: &Path,
-    remote: Option<&ObjectStore>,
+    remote: Option<(&Server, &str)>,
     bucket: &Bucket,
     bucket_path: &Path,
     force: bool,
@@ -330,9 +419,8 @@ pub fn pull_bucket(
     };
 
     let (resolved, known) = RuntimeManager::block_on(async {
-        let db = get_database().await?;
-        let resolved = load_commit_with_store(&*db, bucket.id, None).await?;
-        let known = known_hashes_by_path(&db, bucket.id).await?;
+        let resolved = load_commit_with_store(db, bucket.id, None).await?;
+        let known = known_hashes_by_path(db, bucket.id).await?;
         Ok::<_, BucketError>((resolved, known))
     })?;
     // Commits made on Windows by older versions may use `\` separators.
@@ -416,21 +504,13 @@ pub fn pull_bucket(
         if local.locate(hash, Some(bucket_path)).is_some() {
             continue;
         }
-        let source = remote.and_then(|r| r.locate(hash, None)).ok_or_else(|| {
-            BucketError::from(
-                format!(
-                    "Object {} is not available locally{}",
-                    hash,
-                    if remote.is_some() {
-                        " or in the remote store (was it pushed?)"
-                    } else {
-                        " and no remote store is configured"
-                    }
-                )
-                .as_str(),
-            )
-        })?;
-        local.put_raw(&source, hash)?;
+        let Some((server, repo)) = remote else {
+            return Err(BucketError::from(format!(
+                "Object {} is not on this machine, and the repository is not linked to a server",
+                hash
+            )));
+        };
+        server.get_object(repo, hash, &local)?;
         summary.objects_fetched += 1;
     }
 
@@ -492,8 +572,7 @@ pub fn pull_bucket(
     if !summary.conflicts.is_empty() {
         if let Some(base) = head::read(bucket_path) {
             let base_files: BTreeMap<String, String> = RuntimeManager::block_on(async {
-                let db = get_database().await?;
-                load_commit_with_store(&*db, bucket.id, Some(base)).await
+                load_commit_with_store(db, bucket.id, Some(base)).await
             })?
             .map(|r| {
                 r.data
@@ -522,27 +601,8 @@ pub fn pull_bucket(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serial_test::serial;
+    use uuid::Uuid;
     use tempfile::tempdir;
-
-    #[test]
-    #[serial]
-    fn remote_env_overrides_file() {
-        let dir = tempdir().unwrap();
-        fs::create_dir_all(dir.path().join(".buckets")).unwrap();
-        fs::write(remote_file(dir.path()), "path = \"/srv/nas/objects\"\n").unwrap();
-        std::env::remove_var("BUCKETS_REMOTE");
-        assert_eq!(
-            load_remote(dir.path()).unwrap().unwrap().path,
-            PathBuf::from("/srv/nas/objects")
-        );
-        std::env::set_var("BUCKETS_REMOTE", "/other");
-        assert_eq!(
-            load_remote(dir.path()).unwrap().unwrap().path,
-            PathBuf::from("/other")
-        );
-        std::env::remove_var("BUCKETS_REMOTE");
-    }
 
     #[test]
     fn discovers_nested_buckets() {

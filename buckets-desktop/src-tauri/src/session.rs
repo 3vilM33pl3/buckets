@@ -104,18 +104,18 @@ impl Session {
                 .unwrap_or_else(|| self.root.display().to_string()),
             root: self.root.display().to_string(),
             remote: remote_path(&self.root),
+            server_url: server_url(&self.root),
         }
     }
 }
 
-#[derive(Deserialize)]
-struct RemoteFile {
-    path: PathBuf,
+/// Where the repository syncs, as "repo on server", if it is linked.
+pub fn remote_path(root: &Path) -> Option<String> {
+    let link = buckets::sync::client::load_link(root).ok()??;
+    Some(format!("{} on {}", link.repo, link.url))
 }
 
-/// The remote store set with `buckets remote set`, if any.
-pub fn remote_path(root: &Path) -> Option<String> {
-    let text = fs::read_to_string(root.join(".buckets").join("remote.toml")).ok()?;
-    let remote: RemoteFile = toml::from_str(&text).ok()?;
-    Some(remote.path.display().to_string())
+/// The server address the repository syncs with, if any.
+pub fn server_url(root: &Path) -> Option<String> {
+    Some(buckets::sync::client::load_link(root).ok()??.url)
 }

@@ -196,26 +196,6 @@ pub async fn load_commit_async(
     load_commit_with_store(&*db, bucket_id, commit_id).await
 }
 
-/// Every object hash referenced by any commit of the given buckets.
-pub async fn referenced_hashes(
-    db: &DatabaseManager,
-    bucket_ids: &[Uuid],
-) -> Result<Vec<String>, BucketError> {
-    if bucket_ids.is_empty() {
-        return Ok(Vec::new());
-    }
-    let ids: Vec<Uuid> = bucket_ids.to_vec();
-    let rows = db
-        .query(
-            "SELECT DISTINCT f.hash FROM files f
-             JOIN commits c ON f.commit_id = c.id
-             WHERE list_contains($1::UUID[], c.bucket_id)",
-            &[&ids],
-        )
-        .await?;
-    Ok(rows.iter().map(|r| r.get::<_, String>(0)).collect())
-}
-
 /// Hashes this bucket has ever committed for each path (used to tell a clean
 /// older version from a local edit).
 pub async fn known_hashes_by_path(

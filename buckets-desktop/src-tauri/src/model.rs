@@ -10,6 +10,7 @@ pub struct RepoInfo {
     pub name: String,
     pub root: String,
     pub remote: Option<String>,
+    pub server_url: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug)]

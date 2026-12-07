@@ -19,6 +19,8 @@ mod data;
 // Shared with the library; the binary does not use every helper.
 #[allow(dead_code)]
 mod db;
+#[allow(dead_code)]
+mod sync;
 mod errors;
 #[cfg(test)]
 mod test_support;
@@ -99,7 +101,10 @@ fn dispatch() -> Result<(), BucketError> {
         Command::Rollback(command) => commands::rollback::Rollback::new(command).execute()?,
         Command::Stash(command) => commands::stash::Stash::new(command).execute()?,
         // Locks and remote store
-        Command::Remote(command) => commands::remote::Remote::new(command).execute()?,
+        Command::Link(command) => commands::remote::Link::new(command).execute()?,
+        Command::Unlink(command) => commands::remote::Unlink::new(command).execute()?,
+        Command::Clone(command) => commands::remote::CloneRepo::new(command).execute()?,
+        Command::Sync(command) => commands::remote::Sync::new(command).execute()?,
         Command::Push(command) => commands::remote::Push::new(command).execute()?,
         Command::Pull(command) => commands::remote::Pull::new(command).execute()?,
         // Informational commands
@@ -136,7 +141,7 @@ fn command_requires_repository(command: &Command) -> bool {
         | Command::Schema(_)
         | Command::Completions(_)
         | Command::Config(_)
-        | Command::Remote(_) => false,
+        | Command::Clone(_) => false,
         Command::Doctor(args) => args.use_repo,
         _ => true,
     }

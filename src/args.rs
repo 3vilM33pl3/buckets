@@ -14,7 +14,10 @@ pub enum Command {
     /// Bring this repository's data over from the PostgreSQL database older versions used
     ImportPostgres(ImportPostgresCommand),
     // Sharing objects with a remote store (e.g. a NAS mount)
-    Remote(RemoteCommand),
+    Link(LinkCommand),
+    Unlink(UnlinkCommand),
+    Clone(CloneCommand),
+    Sync(SyncCommand),
     Push(PushCommand),
     Pull(PullCommand),
     // Information commands
@@ -46,7 +49,10 @@ impl Command {
             Command::Revert(cmd) => &cmd.shared,
             Command::Rollback(cmd) => &cmd.shared,
             Command::Stash(cmd) => &cmd.shared,
-            Command::Remote(cmd) => &cmd.shared,
+            Command::Link(cmd) => &cmd.shared,
+            Command::Unlink(cmd) => &cmd.shared,
+            Command::Clone(cmd) => &cmd.shared,
+            Command::Sync(cmd) => &cmd.shared,
             Command::Push(cmd) => &cmd.shared,
             Command::Pull(cmd) => &cmd.shared,
             Command::Status(cmd) => &cmd.shared,
@@ -187,27 +193,61 @@ pub enum StashAction {
 }
 
 #[derive(Args, Clone)]
-#[command(about = "Configure the remote object store (a directory such as a NAS mount)")]
-pub struct RemoteCommand {
+#[command(
+    about = "Share this repository through a Buckets server (or show the current link)",
+    long_about = "Link this repository to a repository on a Buckets server, so it can be synced and others can clone it. \
+Creates the repository on the server when it doesn't exist yet. Your buckets become owned by your server account. \
+Without a URL, shows the current link."
+)]
+pub struct LinkCommand {
     #[clap(flatten)]
     pub shared: SharedArguments,
 
-    #[command(subcommand)]
-    pub action: RemoteAction,
-}
+    #[clap(help = "Server address, e.g. https://buckets.example.com")]
+    pub url: Option<String>,
 
-#[derive(Subcommand, Clone, Debug)]
-pub enum RemoteAction {
-    /// Use a directory as the remote store
-    Set { path: PathBuf },
-    /// Show the configured remote store
-    Show,
-    /// Remove the remote store setting
-    Unset,
+    #[clap(long, help = "Repository name on the server (default: this folder's name)")]
+    pub repo: Option<String>,
+
+    #[clap(long, help = "Sign-in token for the server (saved for next time)")]
+    pub token: Option<String>,
 }
 
 #[derive(Args, Clone)]
-#[command(about = "Copy committed objects to the remote store")]
+#[command(about = "Stop syncing this repository (nothing is deleted)")]
+pub struct UnlinkCommand {
+    #[clap(flatten)]
+    pub shared: SharedArguments,
+}
+
+#[derive(Args, Clone)]
+#[command(about = "Make a copy of a repository from a Buckets server")]
+pub struct CloneCommand {
+    #[clap(flatten)]
+    pub shared: SharedArguments,
+
+    #[clap(help = "Server address, e.g. https://buckets.example.com")]
+    pub url: String,
+
+    #[clap(help = "Repository name on the server")]
+    pub repo: String,
+
+    #[clap(help = "Folder to make (default: the repository name)")]
+    pub dir: Option<PathBuf>,
+
+    #[clap(long, help = "Sign-in token for the server (saved for next time)")]
+    pub token: Option<String>,
+}
+
+#[derive(Args, Clone)]
+#[command(about = "Send your changes to the server and bring in everyone else's (working files stay as they are)")]
+pub struct SyncCommand {
+    #[clap(flatten)]
+    pub shared: SharedArguments,
+}
+
+#[derive(Args, Clone)]
+#[command(about = "Send your commits and other changes to the server")]
 pub struct PushCommand {
     #[clap(flatten)]
     pub shared: SharedArguments,
@@ -215,7 +255,7 @@ pub struct PushCommand {
 
 #[derive(Args, Clone)]
 #[command(
-    about = "Update the working files to the latest commit, fetching objects from the remote store"
+    about = "Sync with the server, then bring the working files up to the latest commit"
 )]
 pub struct PullCommand {
     #[clap(flatten)]

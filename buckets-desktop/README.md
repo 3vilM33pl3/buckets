@@ -105,8 +105,9 @@ bucket has one owner, and others take delivered work into buckets of their own.
 
 **Activity.** Every commit across the pipeline by day; click one to open it.
 
-**Sync.** Push copies committed objects to the remote store (a NAS folder, set
-in Settings). Pull in a bucket fetches and updates its working files; "Pull,
+**Sync.** With a Buckets server set in Settings (address, and a sign-in token
+the first time), Sync sends your changes and brings in everyone else's. Pull in
+a bucket also updates its working files; "Pull,
 overwriting local edits" and stash/restore are in the bucket's ⋯ menu.
 
 The app refreshes when its window gets focus (after you save in another app)
@@ -135,7 +136,7 @@ and every 20 seconds while visible. Dark and light themes; dark is the default.
     the CLI uses. The app opens the database (`.buckets/buckets.duckdb`) read
     only and only for the length of a read, so the CLI can always write.
   - Changes (commit, finalize, expect, expectation steps,
-    holder add/remove/kind, create, revert, stash, push, pull, remote set) run
+    holder add/remove/kind, create, revert, stash, push, pull, link) run
     the **buckets CLI** with `--json`. Those commands live in
     the CLI binary and carry the safety rules (ownership, transactions,
     atomic writes), so the app can never disagree with the CLI.

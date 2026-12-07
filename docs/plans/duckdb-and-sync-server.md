@@ -1,6 +1,17 @@
 # Plan: Buckets on DuckDB, with a separate sync server
 
-Status: approved 2026-12-06 with the answers in "Decisions" below. Phase 1 in progress.
+Status: approved 2026-12-06 with the answers in "Decisions" below.
+
+Progress:
+- Phase 1 (DuckDB) and phase 2 (import-postgres): done, 0.5.0.
+- Phase 3 (server and sync): done. `link`, `unlink`, `clone`, `sync`, `push`, `pull`;
+  server with per-repository DuckDB, operation log, shared object store, token sign-in
+  and ownership checks; NAS remote removed. Sync sends rows changed since the last sync
+  (digests in `sync_rows`), the server refuses changes to other people's buckets and
+  commits not on the bucket's latest commit, and refused rows go back to the server's
+  version. Still open from the ownership decisions: copying delivered files into the
+  receiver's bucket on accept, and `create --from`. The read-only dashboard routes of the
+  old buckets-server were dropped.
 
 ## Goal
 

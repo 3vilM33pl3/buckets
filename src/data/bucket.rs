@@ -33,6 +33,17 @@ pub trait BucketTrait {
     fn list_files_with_metadata_in_bucket(&self) -> io::Result<Commit>;
 }
 
+impl Bucket {
+    /// Write `.b/info` into `dir` (the bucket's folder), creating `.b`.
+    pub fn write_bucket_info_at(&self, dir: &Path) -> Result<(), io::Error> {
+        let meta = dir.join(".b");
+        std::fs::create_dir_all(&meta)?;
+        let serialized = to_string(self)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
+        std::fs::write(meta.join("info"), serialized)
+    }
+}
+
 impl BucketTrait for Bucket {
     fn default(uuid: Uuid, name: &str, path: &Path) -> Bucket {
         // Ensure the path is always relative by stripping any leading slash

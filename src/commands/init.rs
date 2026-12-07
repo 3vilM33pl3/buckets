@@ -39,6 +39,15 @@ impl BucketCommand for Init {
     }
 }
 
+/// Make a new, empty repository `name` inside `parent` (used by `clone`).
+pub fn create_repository(name: &str, parent: &Path) -> Result<(), BucketError> {
+    let init = Init::new(&InitCommand {
+        shared: Default::default(),
+        repo_name: name.to_string(),
+    });
+    init.create_repo(name, parent)
+}
+
 impl Init {
     fn resolve_config_location(&self, location: &Path) -> Result<PathBuf, BucketError> {
         let base_dir = CURRENT_DIR.with(|dir| dir.clone());

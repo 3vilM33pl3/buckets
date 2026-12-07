@@ -192,8 +192,8 @@ function topbar() {
     <div class="spacer"></div>
     <button class="jump" data-act="palette">${icon('search', 'sm')}<span class="grow">Jump to a bucket, file or expectation</span><span class="kbd">Ctrl K</span></button>
     <div class="spacer"></div>
-    <div class="sync ${remote ? 'on' : ''}" title="${remote ? `Remote store: ${esc(remote)}` : 'No remote store set. Set one in Settings.'}"><span class="led"></span>${remote ? `Remote store <span class="faint">${esc(shortPath(remote))}</span>` : 'No remote store'}</div>
-    <button class="btn sm" data-act="push" title="Copy committed objects to the remote store" ${remote ? '' : 'disabled'}>${icon('upload', 'sm')}Push</button>
+    <div class="sync ${remote ? 'on' : ''}" title="${remote ? `Shared through ${esc(remote)}` : 'Only on this computer. Connect a Buckets server in Settings to share it.'}"><span class="led"></span>${remote ? `Server <span class="faint">${esc(remote)}</span>` : 'Not shared'}</div>
+    <button class="btn sm" data-act="push" title="Send your changes to the server and get everyone else's" ${remote ? '' : 'disabled'}>${icon('upload', 'sm')}Sync</button>
     <button class="btn icon sm ghost" data-act="refresh" title="Refresh (Ctrl+R)">${icon('refresh', 'sm')}</button>
     <button class="btn icon sm ghost" data-act="settings" title="Settings">${icon('settings', 'sm')}</button>
     <button class="me" data-act="my-buckets" title="Commits are made as ${esc(me)}. Click to choose the buckets you work in.">${avatar(me)}${esc(me.split('@')[0])}${mine.length ? `<span class="faint">· ${esc(mine.slice(0, 2).join(', '))}${mine.length > 2 ? ` +${mine.length - 2}` : ''}</span>` : ''}</button>
@@ -252,8 +252,8 @@ function sidebar() {
     </div>
     <div class="store-card">
       <div class="row">${icon('box', 'sm')}<b>Files live in the object store</b></div>
-      <div class="mono faint ellipsis" title="${esc(remote || '')}">${remote ? `remote · ${esc(shortPath(remote))}` : `${esc(S.status.repo.name)}/.buckets/objects`}</div>
-      ${remote ? '' : '<div class="row"><button class="pill plain" data-act="settings">Set remote</button></div>'}
+      <div class="mono faint ellipsis" title="${esc(remote || '')}">${remote ? `server · ${esc(remote)}` : `${esc(S.status.repo.name)}/.buckets/objects`}</div>
+      ${remote ? '' : '<div class="row"><button class="pill plain" data-act="settings">Connect a server</button></div>'}
     </div>
   </aside>`;
 }
@@ -600,7 +600,7 @@ function overviewTab(bk) {
     <div class="ov-main">${out}${inn}</div>
     <div class="ov-side">
       ${whereItSits(bk)}
-      <div class="side-box hint">${icon('box', 'sm')}<span>Files are stored in the buckets object store${S.status.repo.remote ? ` and pushed to <span class="mono">${esc(shortPath(S.status.repo.remote))}</span>` : ''}. buckets keeps the pipeline: who asked, who delivers, which commit.</span></div>
+      <div class="side-box hint">${icon('box', 'sm')}<span>Files are stored in the buckets object store${S.status.repo.remote ? ` and synced through <span class="mono">${esc(S.status.repo.remote)}</span>` : ''}. buckets keeps the pipeline: who asked, who delivers, which commit.</span></div>
     </div>
   </div>`;
 }
@@ -1322,9 +1322,10 @@ async function settingsDialog() {
         <div class="seg" data-g="theme">${[['system', 'System'], ['dark', 'Dark'], ['light', 'Light']].map(([k, t]) => `<button type="button" class="${s.theme === k ? 'on' : ''}" data-theme="${k}">${t}</button>`).join('')}</div></div>
       <div class="field"><div class="row"><button type="button" class="switch ${s.similarityCheck ? 'on' : ''}" data-v="sim"></button><label style="margin:0">Warn about duplicate expectations</label></div>
         <div class="hint">Uses semantic search on the server. The first use downloads a 90 MB model, so adding an expectation can take a while.</div></div>
-      ${st.repo ? `<div class="field"><label>Remote store for ${esc(st.repo.name)}</label>
-        <input class="input mono" name="remote" placeholder="/mnt/nas/buckets-store" value="${esc(st.repo.remote || '')}">
-        <div class="hint">A shared folder (e.g. a NAS mount) where Push copies committed objects and Pull fetches them.</div></div>` : ''}
+      ${st.repo ? `<div class="field"><label>Buckets server for ${esc(st.repo.name)}</label>
+        <input class="input mono" name="remote" placeholder="https://buckets.example.com" value="${esc(st.repo.serverUrl || '')}">
+        <input class="input mono" name="token" type="password" placeholder="Sign-in token (only needed the first time)" style="margin-top:6px">
+        <div class="hint">Only needed to share this repository with others. Sync sends your changes and brings in theirs.</div></div>` : ''}
       <div class="field"><label>Identity</label><div class="row">${avatar(st.me)}<span class="mono">${esc(st.me)}</span></div>
         <div class="hint">Your buckets and commits carry this name. Set <span class="mono">BUCKETS_USER</span> before starting the app to change it.</div></div>`,
     onMount: (m) => {
@@ -1343,15 +1344,16 @@ async function settingsDialog() {
           theme: m.querySelector('[data-theme].on')?.dataset.theme || 'system',
           similarityCheck: m.querySelector('[data-v="sim"]').classList.contains('on'),
           remote: m.querySelector('[name=remote]')?.value.trim(),
+          token: m.querySelector('[name=token]')?.value.trim(),
         }),
       },
     ],
   });
   if (!result || result === 'cancel') { S.status.settings.theme = s.theme; applyTheme(); return; }
   try {
-    const { remote, ...patch } = result;
+    const { remote, token, ...patch } = result;
     await api.settings(patch);
-    if (st.repo && remote && remote !== (st.repo.remote || '')) await api.action({ type: 'remoteSet', path: remote });
+    if (st.repo && remote && remote !== (st.repo.serverUrl || '')) await api.action({ type: 'link', url: remote, token: token || null });
     S.status = await api.status();
     applyTheme();
     toast('Settings saved');

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! The local identity used before anyone signs in to a server.
 
-/// Who is working here: `BUCKETS_USER`, or `user@host` from the OS.
+/// Who is working here: `BUCKETS_USER`; else, in a repository linked to a
+/// server, your account there; else `user@host` from the OS.
 ///
 /// Recorded as the owner of new buckets, the author of commits and the
 /// person behind expectation steps.
@@ -11,6 +12,17 @@ pub fn current_owner() -> String {
             return user.trim().to_string();
         }
     }
+    let here = crate::CURRENT_DIR.with(|dir| dir.clone());
+    if let Some(root) = crate::utils::utils::find_bucket_repo(&here).and_then(|b| b.parent().map(|p| p.to_path_buf())) {
+        if let Ok(Some(link)) = crate::sync::client::load_link(&root) {
+            return link.user;
+        }
+    }
+    local_identity()
+}
+
+/// `user@host` from the OS: who you are before a repository is linked.
+pub fn local_identity() -> String {
     let non_empty = |s: String| {
         let s = s.trim().to_string();
         (!s.is_empty()).then_some(s)

@@ -168,7 +168,8 @@ enum Action {
     Stash { bucket_id: Uuid, pop: bool, message: Option<String> },
     Push,
     Pull { bucket_id: Uuid, force: bool },
-    RemoteSet { path: String },
+    /// Share the repository through a Buckets server (`buckets link`).
+    Link { url: String, token: Option<String> },
     /// Put buckets in a holding bucket (`holder add`), or take them out.
     Hold { holder_id: Uuid, member_ids: Vec<Uuid>, remove: bool },
     /// Set what kind of grouping a bucket is ("" clears it).
@@ -247,7 +248,14 @@ fn action_args(root: &Path, action: Action) -> Result<(PathBuf, Vec<String>), St
             }
             (bucket(bucket_id)?.abs, args)
         }
-        Action::RemoteSet { path } => (root.to_path_buf(), vec![s("remote"), s("set"), path]),
+        Action::Link { url, token } => {
+            let mut args = vec![s("link"), url];
+            if let Some(t) = token.filter(|t| !t.is_empty()) {
+                args.push(s("--token"));
+                args.push(t);
+            }
+            (root.to_path_buf(), args)
+        }
         Action::Hold { holder_id, member_ids, remove } => {
             if member_ids.is_empty() {
                 return Err("Pick at least one bucket".into());

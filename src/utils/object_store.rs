@@ -14,7 +14,7 @@
 //! working without a migration step.
 
 use std::fs::{self, File};
-use std::io::{self, BufReader, BufWriter, Write};
+use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 
 use uuid::Uuid;
@@ -47,6 +47,7 @@ impl ObjectStore {
             .and_then(|buckets_dir| buckets_dir.parent().map(Self::for_repo))
     }
 
+    #[allow(dead_code)]
     pub fn root(&self) -> &Path {
         &self.root
     }
@@ -61,6 +62,7 @@ impl ObjectStore {
         self.root.join(prefix).join(rest)
     }
 
+    #[allow(dead_code)]
     pub fn contains(&self, hash: &str) -> bool {
         self.object_path(hash).is_file()
     }
@@ -120,16 +122,43 @@ impl ObjectStore {
         Ok(true)
     }
 
-    /// Copy an already-compressed object file into this store (used by push/pull).
-    /// Returns true when a new object was written.
-    pub fn put_raw(&self, compressed: &Path, hash: &str) -> io::Result<bool> {
+    /// Store an already-compressed object read from `input` (an upload, or a
+    /// download from a server), but only if it decompresses to content whose
+    /// BLAKE3 hash is `hash`. Returns true when a new object was written.
+    pub fn put_compressed_verified<R: Read>(&self, mut input: R, hash: &str) -> io::Result<bool> {
         let target = self.object_path(hash);
         if target.is_file() {
+            // Still drain the input so a caller streaming a body is not left hanging.
+            io::copy(&mut input, &mut io::sink())?;
             return Ok(false);
         }
-        let mut input = File::open(compressed)?;
-        write_atomically(&target, |out| io::copy(&mut input, out).map(|_| ()))?;
-        Ok(true)
+        let parent = target
+            .parent()
+            .ok_or_else(|| io::Error::other("object path has no parent"))?;
+        fs::create_dir_all(parent)?;
+        let tmp = parent.join(format!(".incoming-{}-{}", hash, std::process::id()));
+        let result = (|| {
+            {
+                let mut out = File::create(&tmp)?;
+                io::copy(&mut input, &mut out)?;
+                out.sync_all()?;
+            }
+            let mut hasher = blake3::Hasher::new();
+            zstd::stream::copy_decode(BufReader::new(File::open(&tmp)?), &mut HashWriter(&mut hasher))
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("object {} is not valid: {}", hash, e)))?;
+            let actual = hasher.finalize().to_hex().to_string();
+            if actual != hash {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("object {} holds content with hash {}", hash, actual),
+                ));
+            }
+            fs::rename(&tmp, &target)
+        })();
+        if result.is_err() {
+            let _ = fs::remove_file(&tmp);
+        }
+        result.map(|_| true)
     }
 
     /// Locate an object, falling back to a bucket's legacy `.b/storage` directory.
@@ -185,6 +214,19 @@ impl ObjectStore {
             }
         }
         Ok(hashes)
+    }
+}
+
+/// Feeds everything written to it into a hasher.
+struct HashWriter<'a>(&'a mut blake3::Hasher);
+
+impl io::Write for HashWriter<'_> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0.update(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
     }
 }
 
@@ -384,6 +426,25 @@ mod tests {
         store.restore("abc123", &dest, Some(&bucket)).unwrap();
         assert_eq!(fs::read(&dest).unwrap(), b"old");
         assert!(store.restore("missing", &dest, Some(&bucket)).is_err());
+    }
+
+    #[test]
+    fn compressed_uploads_are_checked() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("a.txt");
+        fs::write(&src, b"hello").unwrap();
+        let hash = blake3::hash(b"hello").to_hex().to_string();
+        let first = ObjectStore::at(dir.path().join("one"));
+        first.put_file(&src, &hash).unwrap();
+        let bytes = fs::read(first.object_path(&hash)).unwrap();
+
+        let second = ObjectStore::at(dir.path().join("two"));
+        assert!(second.put_compressed_verified(&bytes[..], &hash).unwrap());
+        assert!(!second.put_compressed_verified(&bytes[..], &hash).unwrap());
+        let wrong = blake3::hash(b"other").to_hex().to_string();
+        assert!(second.put_compressed_verified(&bytes[..], &wrong).is_err());
+        assert!(second.put_compressed_verified(&b"not zstd"[..], &wrong).is_err());
+        assert!(!second.contains(&wrong));
     }
 
     #[test]

@@ -7,6 +7,7 @@ pub mod config;
 pub mod data;
 pub mod db;
 pub mod errors;
+pub mod sync;
 pub mod utils;
 pub mod world;
 

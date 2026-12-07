@@ -227,8 +227,22 @@ impl Commit {
         let tx = db.transaction().await?;
 
         let exists = tx
-            .query("SELECT 1 FROM buckets WHERE id = $1", &[&bucket_id])
+            .query("SELECT owner, name FROM buckets WHERE id = $1", &[&bucket_id])
             .await?;
+        // Only a bucket's owner commits to it; others take work into their own.
+        if let Some(row) = exists.first() {
+            let owner: Option<String> = row.get(0);
+            let me = current_owner();
+            if let Some(owner) = owner.filter(|o| *o != me) {
+                return Err(BucketError::from(format!(
+                    "Bucket {} belongs to {}, so you ({}) can't commit to it. Ask for what you need with \
+                     `buckets expect`, and take delivered work into a bucket of your own.",
+                    row.get::<_, String>(1),
+                    owner,
+                    me
+                )));
+            }
+        }
         if exists.is_empty() {
             let bucket = read_bucket_info(bucket_path).map_err(|err| {
                 BucketError::IoError(io::Error::other(format!(
@@ -397,7 +411,6 @@ mod tests {
     use crate::commands::BucketCommand;
     use crate::data::bucket::read_bucket_info;
     use crate::data::commit::{CommitStatus, CommittedFile};
-    use crate::errors::BucketError;
     use crate::test_support::docker::{
         create_bucket_for_tests, ensure_database_initialized, TestDatabase,
     };

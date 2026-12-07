@@ -37,6 +37,7 @@ uuid = { version = "1.17.0", features = ["v4", "serde"] }
 serde_derive = "1.0.219"
 blake3 = "1.8.2"
 postgres = { version = "0.19.9", features = ["with-uuid-1"] }
+ureq = { version = "3.6", features = ["json"] }
 duckdb = { version = "=1.20001.0", features = ["bundled", "uuid", "chrono"] }
 walkdir = "2.5.0"
 predicates = "3.1.3"

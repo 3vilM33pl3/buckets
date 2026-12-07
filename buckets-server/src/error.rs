@@ -6,23 +6,32 @@ use serde_json::json;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ApiError {
-    #[error("Database error: {0}")]
+    #[error("{0}")]
     Database(#[from] buckets::errors::BucketError),
-    #[error("Not found: {0}")]
+    #[error("{0}")]
     NotFound(String),
-    #[error("Bad request: {0}")]
+    #[error("{0}")]
     BadRequest(String),
+    #[error("{0}")]
+    Unauthorized(String),
+    #[error("{0}")]
+    Conflict(String),
+    #[error("{0}")]
+    Internal(String),
 }
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        let (status, message) = match &self {
-            ApiError::Database(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
-            ApiError::NotFound(msg) => (StatusCode::NOT_FOUND, msg.clone()),
-            ApiError::BadRequest(msg) => (StatusCode::BAD_REQUEST, msg.clone()),
+        let status = match &self {
+            ApiError::Database(_) | ApiError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            ApiError::NotFound(_) => StatusCode::NOT_FOUND,
+            ApiError::BadRequest(_) => StatusCode::BAD_REQUEST,
+            ApiError::Unauthorized(_) => StatusCode::UNAUTHORIZED,
+            ApiError::Conflict(_) => StatusCode::CONFLICT,
         };
-
-        let body = axum::Json(json!({ "error": message }));
-        (status, body).into_response()
+        if status == StatusCode::INTERNAL_SERVER_ERROR {
+            log::error!("{}", self);
+        }
+        (status, axum::Json(json!({ "error": self.to_string() }))).into_response()
     }
 }
