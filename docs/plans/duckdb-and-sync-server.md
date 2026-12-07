@@ -17,6 +17,10 @@ Progress:
   `buckets-<repo>`, `buckets-<repo>-admins`). `buckets login` / `logout`; desktop signs in
   from Settings. Tested against a stand-in provider; the real Authentik application on
   auth.metatao.net still has to be created.
+- Phase 5 (admin UI): done. `/admin`: overview, people (turn off/on), repositories
+  (create, hand a bucket over through the operation log), tokens (revoke), settings with a
+  provider check. Admin sign-in with Authentik or an admin token; HttpOnly SameSite
+  cookie plus a per-session form token.
 
 ## Goal
 

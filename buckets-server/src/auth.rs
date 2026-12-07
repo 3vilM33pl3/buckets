@@ -170,7 +170,9 @@ pub async fn revoke_token(db: &DatabaseManager, token: &str) -> Result<(), Bucke
 // ---------------------------------------------------------------------------
 // Logins in progress
 
-enum Waiting {
+pub(crate) enum Waiting {
+    /// Signing in to the admin pages: set the session cookie.
+    Admin,
     /// A browser login: send the code to the CLI's loopback address.
     Browser {
         redirect_uri: String,
@@ -250,6 +252,11 @@ async fn discover(oidc: &Oidc) -> Result<Discovery, ApiError> {
             .map_err(|e| format!("The sign-in provider's settings are unreadable: {}", e))
     })
     .await
+}
+
+/// Whether the provider answers (for the admin settings page).
+pub async fn provider_health(oidc: &Oidc) -> Result<(), String> {
+    discover(oidc).await.map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// Who signed in: from the provider's userinfo, after trading the code.
@@ -333,11 +340,11 @@ fn page(title: &str, body: &str) -> Html<String> {
     ))
 }
 
-fn escape(s: &str) -> String {
+pub(crate) fn escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
-async fn to_provider(state: &AppState, waiting: Waiting) -> Result<Response, ApiError> {
+pub(crate) async fn to_provider(state: &AppState, waiting: Waiting) -> Result<Response, ApiError> {
     let oidc = oidc(state)?;
     let discovery = discover(oidc).await?;
     let sid = random_hex(16);
@@ -485,6 +492,10 @@ async fn callback(State(state): State<Arc<AppState>>, Query(q): Query<CallbackQu
                 codes.insert(one_time.clone(), Code { username: user, challenge, at: Instant::now() });
             }
             Ok(Redirect::to(&url_with(&redirect_uri, &[("code", &one_time), ("state", &client_state)])).into_response())
+        }
+        Waiting::Admin => {
+            let token = issue_token(&state.server_db, &user, "admin pages").await?;
+            Ok(crate::admin::signed_in(&state, &token))
         }
         Waiting::Device { device_code } => {
             if let Some(d) = locked(&state.auth.devices)?.get_mut(&device_code) {

@@ -161,6 +161,11 @@ In Authentik: create an OAuth2/OpenID provider (confidential client, redirect UR
 `https://buckets.example.com/auth/callback`, scopes `openid profile email`; the profile
 scope carries `groups`), an application for it with the slug `buckets`, and the groups
 above. Rights are read from the groups at every sign-in; login tokens last 30 days.
+Admin pages live at `/admin` (server admins only; sign in with Authentik or an admin
+token): everyone who has signed in and their groups (turn an account off), repositories
+(create one, hand a bucket to a new owner), sign-in tokens (revoke) and the settings with
+a check that the sign-in provider answers.
+
 Tokens made with `buckets-server token add <user> [--admin]` (build machines, or servers
 without a provider) are members of every repository; `--admin` also makes them admins.
 

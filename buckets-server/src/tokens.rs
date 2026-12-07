@@ -58,6 +58,19 @@ pub fn add(data: &Path, user: &str, admin: bool) -> std::io::Result<String> {
     Ok(token)
 }
 
+/// Who has command-line tokens: (name, admin), one line per token.
+pub fn list(data: &Path) -> Vec<(String, bool)> {
+    let mut out: Vec<(String, bool)> = load(data)
+        .values()
+        .filter_map(|v| {
+            let admin = v.get("admin").and_then(|a| a.as_bool()).unwrap_or(false);
+            user_of(v).map(|u| (u.to_string(), admin))
+        })
+        .collect();
+    out.sort();
+    out
+}
+
 /// Remove every token of `user`; returns how many.
 pub fn revoke(data: &Path, user: &str) -> std::io::Result<usize> {
     let mut table = load(data);

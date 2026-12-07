@@ -19,6 +19,7 @@
 //! database and logs it with the next sequence number. Clients read the log
 //! from where they left off.
 
+pub mod admin;
 pub mod auth;
 pub mod config;
 pub mod error;
@@ -110,7 +111,7 @@ impl AppState {
         Ok(db)
     }
 
-    async fn find_repo(&self, user: &User, name: &str) -> Result<(Uuid, Arc<DatabaseManager>), ApiError> {
+    pub(crate) async fn find_repo(&self, user: &User, name: &str) -> Result<(Uuid, Arc<DatabaseManager>), ApiError> {
         if !user.member(self.config.group_prefix(), name) {
             return Err(ApiError::Forbidden(format!(
                 "{} is not a member of {}. Ask an admin to add you to the group {}{} in Authentik.",
@@ -237,6 +238,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/health", get(|| async { "ok" }))
         .nest("/api/v1", api)
         .merge(auth::routes())
+        .merge(admin::routes())
         .with_state(state)
 }
 
@@ -582,7 +584,7 @@ async fn check(
     Ok(Verdict::Store(row))
 }
 
-async fn apply_op(
+pub(crate) async fn apply_op(
     state: &AppState,
     db: &DatabaseManager,
     user: &str,
