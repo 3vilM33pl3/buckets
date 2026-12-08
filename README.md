@@ -115,6 +115,28 @@ The same three packages, built from this checkout. The server package adds a `bu
 system user and the `buckets-server` service; enable it with
 `sudo systemctl enable --now buckets-server` after editing its settings.
 
+### macOS
+
+From the release page (built for both Apple silicon and Intel, macOS 11+):
+
+- **Desktop app:** open `Buckets_<version>_universal.dmg` and drag Buckets to
+  Applications. The `buckets` CLI is inside the app, so nothing else is needed.
+- **CLI:** unpack `buckets-<version>-macos.tar.gz` and put `buckets` and `buckets-mcp`
+  on your PATH:
+
+```bash
+tar xzf buckets-0.5.0-macos.tar.gz
+sudo install buckets-0.5.0-macos/buckets buckets-0.5.0-macos/buckets-mcp /usr/local/bin/
+```
+
+The downloads aren't notarized by Apple yet, so macOS blocks them the first time. Clear
+the download flag once:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Buckets.app
+xattr -d com.apple.quarantine /usr/local/bin/buckets /usr/local/bin/buckets-mcp
+```
+
 ## Commands
 
 ### Moving from PostgreSQL

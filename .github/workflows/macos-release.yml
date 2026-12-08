@@ -1,0 +1,92 @@
+name: macOS release
+
+# Builds the macOS downloads for a release and attaches them to it:
+#   buckets-<version>-macos.tar.gz   the CLI and buckets-mcp (universal: Apple silicon and Intel)
+#   Buckets_<version>_universal.dmg  the desktop app, with the CLI inside it
+# Runs for every version tag, or by hand for an existing tag.
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and attach to (e.g. v0.5.0)"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  MACOSX_DEPLOYMENT_TARGET: "11.0"
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Rust targets
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            buckets-desktop/src-tauri -> target
+
+      - name: Build the CLI for both architectures
+        run: |
+          for t in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo build --release --locked -j 3 -p buckets -p buckets-mcp --target "$t"
+          done
+          mkdir -p dist
+          for b in buckets buckets-mcp; do
+            lipo -create -output "dist/$b" \
+              "target/aarch64-apple-darwin/release/$b" "target/x86_64-apple-darwin/release/$b"
+          done
+          lipo -info dist/buckets
+
+      - name: Check the CLI works
+        run: |
+          dist/buckets --version
+          dist/buckets-mcp --version
+          cd "$RUNNER_TEMP"
+          "$GITHUB_WORKSPACE/dist/buckets" init smoke
+          cd smoke
+          "$GITHUB_WORKSPACE/dist/buckets" create art
+          echo hello > art/a.txt
+          cd art
+          "$GITHUB_WORKSPACE/dist/buckets" commit "first"
+          "$GITHUB_WORKSPACE/dist/buckets" history | head -5
+
+      - name: CLI download
+        run: |
+          version="${TAG#v}"
+          mkdir -p "pkg/buckets-$version-macos"
+          cp dist/buckets dist/buckets-mcp LICENSE-MIT "pkg/buckets-$version-macos/"
+          cp -r docs/manual "pkg/buckets-$version-macos/manual"
+          tar -czf "dist/buckets-$version-macos.tar.gz" -C pkg "buckets-$version-macos"
+
+      - name: Desktop app (.dmg, with the CLI inside)
+        working-directory: buckets-desktop/src-tauri
+        run: |
+          mkdir -p binaries
+          cp ../../dist/buckets binaries/buckets-universal-apple-darwin
+          cargo install tauri-cli --version "^2" --locked
+          # The CLI goes in only here, so ordinary builds don't need it.
+          cargo tauri build --target universal-apple-darwin --bundles dmg \
+            --config '{"bundle":{"externalBin":["binaries/buckets"],"macOS":{"minimumSystemVersion":"11.0"}}}'
+          cp target/universal-apple-darwin/release/bundle/dmg/*.dmg ../../dist/
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la dist
+          gh release upload "$TAG" dist/*.tar.gz dist/*.dmg --clobber
