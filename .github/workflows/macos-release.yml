@@ -77,7 +77,10 @@ jobs:
         working-directory: buckets-desktop/src-tauri
         run: |
           mkdir -p binaries
-          cp ../../dist/buckets binaries/buckets-universal-apple-darwin
+          # Tauri builds each architecture separately, then joins them.
+          for t in aarch64-apple-darwin x86_64-apple-darwin universal-apple-darwin; do
+            cp ../../dist/buckets "binaries/buckets-$t"
+          done
           cargo install tauri-cli --version "^2" --locked
           # The CLI goes in only here, so ordinary builds don't need it.
           cargo tauri build --target universal-apple-darwin --bundles dmg \
